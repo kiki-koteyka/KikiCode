@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# KikiCode CLI installer used by the desktop app ("Install CLI") and manual installs on macOS/Linux.
+set -euo pipefail
+
+APP="kikicode"
+INSTALL_DIR="${KIKICODE_INSTALL_DIR:-$HOME/.kikicode/bin}"
+binary_path=""
+no_modify_path=false
+
+usage() {
+  cat <<EOF
+KikiCode Installer
+
+Usage: install [options]
+
+Options:
+    -h, --help              Display this help message
+    -b, --binary <path>     Install from a local binary (required)
+        --no-modify-path    Do not add the install directory to shell config files
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    -b|--binary)
+      if [[ $# -lt 2 ]]; then
+        echo "KikiCode installer: --binary requires a path" >&2
+        exit 1
+      fi
+      binary_path="$2"
+      shift 2
+      ;;
+    --no-modify-path)
+      no_modify_path=true
+      shift
+      ;;
+    *)
+      echo "KikiCode installer: unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [[ -z "$binary_path" || ! -f "$binary_path" ]]; then
+  echo "KikiCode installer: pass an existing binary with --binary <path>" >&2
+  exit 1
+fi
+
+mkdir -p "$INSTALL_DIR"
+install -m 755 "$binary_path" "$INSTALL_DIR/$APP"
+
+if [[ "$no_modify_path" == false ]]; then
+  for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
+    if [[ -f "$rc" ]] && ! grep -qs "kikicode" "$rc"; then
+      printf '\nexport PATH="%s:$PATH"\n' "$INSTALL_DIR" >> "$rc"
+    fi
+  done
+fi
+
+echo "Installed $APP to $INSTALL_DIR/$APP"
+if [[ "$no_modify_path" == false ]]; then
+  echo "Open a new terminal or add $INSTALL_DIR to PATH."
+fi

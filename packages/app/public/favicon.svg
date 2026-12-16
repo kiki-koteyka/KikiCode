@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none" role="img">
+  <title>KikiCode</title>
+  <rect width="512" height="512" fill="#131010"/>
+  <path fill="#5A5858" d="M192 160H256V224H192V160ZM192 288H256V352H192V288Z"/>
+  <path fill="#FFFFFF" d="M128 96H192V224H256V160H320V96H384V224H320V288H384V416H320V352H256V288H192V416H128Z"/>
+</svg>

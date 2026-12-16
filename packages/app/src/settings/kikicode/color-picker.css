@@ -1,0 +1,381 @@
+/* KikiCode appearance color picker: inline-select trigger + floating HSV picker. */
+
+.kik-color-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+/* Trigger matches the compact inline OpenCode Select used by settings rows. */
+.kik-color-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 4px 4px 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--v2-text-text-base);
+  font-size: 13px;
+  font-weight: 530;
+  line-height: var(--line-height-compact);
+  letter-spacing: -0.04px;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: background 85ms ease-out;
+}
+
+@media (hover: hover) {
+  .kik-color-trigger:hover:not(:disabled):not([data-open]) {
+    background: var(--v2-overlay-simple-overlay-hover);
+  }
+}
+
+.kik-color-trigger:active:not(:disabled) {
+  background: var(--v2-overlay-simple-overlay-pressed);
+}
+
+.kik-color-trigger[data-open] {
+  background: var(--v2-overlay-simple-overlay-hover);
+}
+
+.kik-color-trigger:focus-visible {
+  outline: 2px solid var(--v2-border-border-focus);
+  outline-offset: 1px;
+}
+
+.kik-color-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.kik-color-swatch {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.22),
+    0 0 0 0.5px var(--v2-border-border-muted);
+}
+
+.kik-color-label {
+  font-size: 13px;
+  font-weight: 530;
+  line-height: var(--line-height-compact);
+  letter-spacing: -0.04px;
+  color: var(--v2-text-text-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.kik-color-label[data-inherited="true"] {
+  color: var(--v2-text-text-muted);
+}
+
+.kik-color-chevron {
+  flex-shrink: 0;
+  color: var(--v2-icon-icon-muted);
+}
+
+.kik-color-popover {
+  position: fixed;
+  z-index: 70;
+  box-sizing: border-box;
+  width: 300px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 8px;
+  background: var(--v2-background-bg-layer-01);
+  border: 0.5px solid var(--v2-border-border-muted);
+  box-shadow: var(--v2-elevation-floating);
+  color: var(--v2-text-text-base);
+  font-size: 13px;
+  line-height: var(--line-height-compact);
+  letter-spacing: -0.04px;
+}
+
+.kik-color-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 16px;
+}
+
+.kik-color-heading {
+  font-size: 13px;
+  font-weight: 530;
+  line-height: var(--line-height-compact);
+  color: var(--v2-text-text-base);
+  white-space: nowrap;
+}
+
+.kik-color-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: var(--line-height-compact);
+  color: var(--v2-text-text-muted);
+}
+
+.kik-color-current-label {
+  white-space: nowrap;
+}
+
+.kik-color-current-chip {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.22),
+    0 0 0 0.5px var(--v2-border-border-muted);
+}
+
+.kik-color-current-hex {
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+  font-weight: 440;
+  line-height: var(--line-height-compact);
+  letter-spacing: 0;
+  color: var(--v2-text-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Large live preview card: the draft color as a surface with readable "Aa"
+   sample, a muted line pair and the opposite active color as a pill. */
+.kik-color-preview {
+  box-sizing: border-box;
+  min-height: 68px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.14),
+    0 0 0 0.5px var(--v2-border-border-muted);
+  transition: background-color 60ms ease-out;
+  user-select: none;
+}
+
+.kik-color-preview-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kik-color-preview-aa {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.02em;
+}
+
+.kik-color-preview-hex {
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: var(--line-height-compact);
+  letter-spacing: 0;
+  opacity: 0.84;
+  font-variant-numeric: tabular-nums;
+}
+
+.kik-color-preview-bottom {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kik-color-preview-line {
+  height: 4px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.28;
+}
+
+.kik-color-preview-line-long {
+  width: 32px;
+}
+
+.kik-color-preview-line-short {
+  width: 14px;
+}
+
+.kik-color-preview-pill {
+  width: 44px;
+  height: 12px;
+  margin-left: auto;
+  border-radius: 999px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 0 0 0.5px rgba(0, 0, 0, 0.2);
+}
+
+.kik-color-pad {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 140px;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  background-image:
+    linear-gradient(to top, #000, rgba(0, 0, 0, 0)),
+    linear-gradient(to right, #fff, rgba(255, 255, 255, 0));
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.28),
+    0 0 0 0.5px var(--v2-border-border-muted);
+}
+
+.kik-color-pad:focus-visible {
+  outline: 2px solid var(--v2-border-border-focus);
+  outline-offset: 2px;
+}
+
+.kik-color-pad-thumb {
+  position: absolute;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid #fff;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.4),
+    0 2px 4px rgba(0, 0, 0, 0.32);
+  pointer-events: none;
+}
+
+.kik-color-hue {
+  position: relative;
+  box-sizing: border-box;
+  height: 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  background: linear-gradient(
+    to right,
+    #ff0000 0%,
+    #ffff00 16.66%,
+    #00ff00 33.33%,
+    #00ffff 50%,
+    #0000ff 66.66%,
+    #ff00ff 83.33%,
+    #ff0000 100%
+  );
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.28),
+    0 0 0 0.5px var(--v2-border-border-muted);
+}
+
+.kik-color-hue:focus-visible {
+  outline: 2px solid var(--v2-border-border-focus);
+  outline-offset: 2px;
+}
+
+.kik-color-hue-thumb {
+  position: absolute;
+  box-sizing: border-box;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid #fff;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.4),
+    0 1px 3px rgba(0, 0, 0, 0.32);
+  pointer-events: none;
+}
+
+.kik-color-hexrow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kik-color-hexrow [data-component="text-input-v2"] {
+  width: 100%;
+}
+
+.kik-color-hexrow [data-slot="text-input-v2-input"] {
+  font-family: var(--font-family-mono);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.kik-color-error {
+  font-size: 11px;
+  line-height: var(--line-height-compact);
+  color: var(--v2-state-fg-danger);
+}
+
+.kik-color-presets-label {
+  margin-bottom: 6px;
+  font-size: 11px;
+  line-height: var(--line-height-compact);
+  color: var(--v2-text-text-muted);
+}
+
+.kik-color-presets {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.kik-color-preset {
+  box-sizing: border-box;
+  position: relative;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  outline: none;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.22),
+    0 0 0 0.5px var(--v2-border-border-muted);
+  transition: filter 85ms ease-out;
+}
+
+.kik-color-preset:hover {
+  filter: brightness(1.08);
+}
+
+.kik-color-preset:focus-visible {
+  outline: 2px solid var(--v2-border-border-focus);
+  outline-offset: 1px;
+}
+
+.kik-color-preset[data-selected="true"] {
+  box-shadow:
+    0 0 0 1.5px var(--v2-background-bg-layer-01),
+    0 0 0 2.5px var(--v2-text-text-base);
+}
+
+.kik-color-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 2px;
+}
