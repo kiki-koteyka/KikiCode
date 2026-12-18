@@ -4,6 +4,7 @@ import { builtinMainContext } from "@opencode/plugin/gui/builtin"
 import { MenubarItem, type Plugin } from "@opencode/plugin/gui/main"
 import { Updater } from "@opencode/plugin/gui/updater"
 import { UpdaterPreferences } from "./contract"
+import { releaseNotesText } from "./github"
 import { logContext } from "./log"
 import { make } from "./machine"
 
@@ -129,7 +130,7 @@ const setup: Plugin.MainSetup = async (ctx) => {
 
     if (state.status !== "ready") return
     const details = platform?.release()
-    const notes = details?.version === state.version ? details.notes : ""
+    const notes = details?.version === state.version ? releaseNotesText(details.notes) : ""
 
     const options: MessageBoxOptions = {
       type: "info",

@@ -49,7 +49,7 @@ Download the latest build from [GitHub Releases](https://github.com/kiki-koteyka
 | Target | How to get it |
 | --- | --- |
 | **Desktop app** | `kikicode-desktop-win-x64.exe` — one-click per-user installer (no admin rights; creates shortcuts; unsigned, so Windows SmartScreen may warn). Bundles the desktop UI and local CLI server. |
-| **CLI and TUI** | `kikicode-cli-win-x64.zip` — standalone `kikicode.exe` (optional; the desktop app can also install it with **Install CLI**). |
+| **CLI and TUI** | `kikicode-cli-win-x64.zip` — standalone `kikicode.exe` (CLI, TUI and web UI). Unzip it anywhere and run it there, or add that folder to `PATH` once to use `kikicode` from any terminal; optional, the desktop installer already bundles the local CLI server. |
 | **Checksums** | `SHA256SUMS` — SHA-256 checksums for every release asset. |
 | **Web UI** | Bundled with the CLI; start it with `kikicode serve` |
 

@@ -1,6 +1,7 @@
 import { Button } from "@opencode/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
 import { Icon } from "@opencode/ui/icon"
+import { Markdown } from "@opencode/session-ui/markdown"
 import { showToast, toaster } from "@opencode/ui/toast"
 import type { DialogHandle, IpcClient, SetupContext } from "@opencode/plugin/gui"
 import type { Updater, UpdaterRelease, UpdaterState } from "@opencode/plugin/gui/updater"
@@ -111,8 +112,8 @@ function DialogUpdate(props: {
             class="mt-2 min-h-0 max-h-[min(50vh,360px)] overflow-y-auto rounded-[6px] border border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2.5"
             data-scrollable
           >
-            <div class="whitespace-pre-wrap font-sans text-[13px] font-[440] leading-[20px] tracking-[-0.04px] text-v2-text-text-base">
-              {notes()}
+            <div class="min-w-0 font-sans text-[13px] leading-[20px] tracking-[-0.04px] text-v2-text-text-base">
+              <Markdown text={notes()} />
             </div>
           </div>
         </div>

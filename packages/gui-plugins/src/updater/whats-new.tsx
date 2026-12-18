@@ -1,9 +1,10 @@
 import { createSignal, Index, Show } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { Dialog } from "@opencode/ui/dialog"
+import { Markdown } from "@opencode/session-ui/markdown"
 import { usePlugin, type DialogHandle, type SetupContext } from "@opencode/plugin/gui"
 import type definition from "./index"
-import { compareVersions, fetchReleases, normalizeVersion, releaseNotesText } from "./github"
+import { compareVersions, fetchReleases, normalizeVersion } from "./github"
 
 export type Highlight = {
   title: string
@@ -36,7 +37,7 @@ export async function loadWhatsNewHighlights(input: {
     if (compareVersions(release.version, previous) <= 0) break
 
     if (compareVersions(release.version, current) > 0) continue
-    const description = releaseNotesText(release.notes)
+    const description = release.notes.trim()
 
     if (!description) continue
     highlights.push({ title: release.name, description })
@@ -115,7 +116,9 @@ function DialogReleaseNotes(props: { highlights: readonly Highlight[]; dialog: D
             <div class="flex items-center gap-2">
               <h1 class="text-16-medium text-text-strong">{feature()?.title ?? ""}</h1>
             </div>
-            <p class="whitespace-pre-line text-14-regular text-text-base">{feature()?.description ?? ""}</p>
+            <div class="min-w-0 text-14-regular text-text-base">
+              <Markdown text={feature()?.description ?? ""} />
+            </div>
           </div>
 
           {/* Bottom section - buttons and indicators (fixed position) */}

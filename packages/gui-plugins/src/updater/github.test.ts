@@ -75,7 +75,7 @@ describe("kiki updater github releases", () => {
     expect(releaseDetails(release)).toEqual({
       version: "0.1.0-kiki.34",
       title: "KikiCode 0.1.0-kiki.34",
-      notes: "Changes\n\n• Updater\n• Fixes",
+      notes: "## Changes\n\n- Updater\n- Fixes",
       url: release.url,
     })
   })

@@ -11,7 +11,7 @@ affiliated with or endorsed by the OpenCode team.
   `~/.local/share/kikicode`, `~/.cache/kikicode`, `~/.local/state/kikicode`). When an OpenCode install is
   present, its config is loaded as a lower-priority base layer and its session database is attached
   read-write (see "OpenCode session sources"). CLI name is `kikicode`; desktop app id is `com.kikicode.desktop` (product name KikiCode);
-  desktop "Install CLI" installs to `~/.kikicode/bin/kikicode`; exported logs read only `kikicode` log dirs.
+  desktop "Install CLI" (macOS) installs to `~/.kikicode/bin/kikicode`; exported logs read only `kikicode` log dirs.
 - **Isolated service + updater**: managed service ports are KikiCode's own block (`0xc0ee`/`0xc0ef`,
   Windows `0x70ee`/`0x70ef`; custom channels use 5 000–8 999, outside the upstream range) and upstream OpenCode
   updates are never used — KikiCode never checks opencode.ai releases or installs an official OpenCode binary.

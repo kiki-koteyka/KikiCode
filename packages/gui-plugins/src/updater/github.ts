@@ -195,7 +195,7 @@ export function releaseDetails(release: Release): ReleaseDetails {
   return {
     version: release.version,
     title: release.name,
-    notes: releaseNotesText(release.notes),
+    notes: release.notes.trim(),
     url: release.url,
   }
 }

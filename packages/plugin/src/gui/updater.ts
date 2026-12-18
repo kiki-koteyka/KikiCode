@@ -41,7 +41,7 @@ export const UpdaterRelease = Schema.Struct({
   version: Schema.String,
   /** Release title from GitHub Releases. */
   title: Schema.String,
-  /** Release body rendered as plain display text. */
+  /** Release body in Markdown, shown in the update changelog dialog. */
   notes: Schema.String,
   /** GitHub release page URL. */
   url: Schema.String,
