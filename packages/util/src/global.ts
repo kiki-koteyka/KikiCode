@@ -9,7 +9,9 @@ import { roots } from "#global-roots"
 import { Flock } from "./flock.js"
 import { makeGlobalNode } from "./effect/app-node.js"
 
-const app = "opencode"
+// KikiCode keeps its own config, data, cache and state directories so it never
+// shares databases, credentials or settings with an OpenCode installation.
+const app = "kikicode"
 const { data, cache, config, state, tmp } = roots(app)
 
 const paths = {

@@ -50,6 +50,7 @@ import {
 } from "./draft-stash"
 import { usePromptRestore } from "../../prompt/restore"
 import { Skill } from "@opencode/schema/skill"
+import { KikiPrompt } from "@opencode/util/kiki-prompt"
 import { computePromptTraits } from "../../prompt/traits"
 import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
 import { usePromptStash } from "../../prompt/stash"
@@ -59,6 +60,7 @@ import { useRenderer } from "@opentui/solid"
 import { useTerminalDimensions } from "../../util/terminal-dimensions"
 import { Locale } from "../../util/locale"
 import { errorMessage } from "../../util/error"
+import { safeWatch } from "../../util/watch"
 import { createColors, createFrames } from "../../ui/spinner"
 import { useDialog } from "../../ui/dialog"
 import { DialogIntegration } from "../dialog-integration"
@@ -1832,6 +1834,24 @@ export function Prompt(props: PromptProps) {
     return branch ? `${directory}:${branch}` : directory
   })
   const [locationWidth, setLocationWidth] = createSignal(dimensions().width)
+  const [kikiAuto, setKikiAuto] = createSignal(KikiPrompt.enabled())
+  const refreshKikiAuto = () => setKikiAuto(KikiPrompt.enabled())
+  const toggleKikiAuto = () => {
+    try {
+      KikiPrompt.setEnabled(!KikiPrompt.enabled())
+      refreshKikiAuto()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    }
+  }
+  onMount(() => {
+    refreshKikiAuto()
+    const file = KikiPrompt.filePath()
+    const watcher = safeWatch(path.dirname(file), (_event, filename) => {
+      if (!filename || filename.toString() === path.basename(file)) refreshKikiAuto()
+    })
+    onCleanup(() => watcher?.close())
+  })
   const locationLabelDisplay = createMemo(() => {
     const label = locationLabel()
     if (!label) return
@@ -2078,6 +2098,8 @@ export function Prompt(props: PromptProps) {
                 agentAlpha={agentMetaAlpha()}
                 modelAlpha={modelMetaAlpha()}
                 variantAlpha={variantMetaAlpha()}
+                kikiAuto={kikiAuto()}
+                onToggleKikiAuto={toggleKikiAuto}
               />
             </box>
           </box>

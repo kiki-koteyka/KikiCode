@@ -184,7 +184,9 @@ export function DialogSessionList() {
     const pinnedSet = new Set(pinned.map((session) => session.id))
     const slotByID = new Map(local.session.slots().map((sessionID, index) => [sessionID, index + 1]))
 
-    const option = (session: SessionInfo, category: string) => {
+    const sourceOf = (session: SessionInfo) => (session.source === "kikicode" ? "KikiCode" : "OpenCode")
+    const option = (session: SessionInfo, group: string) => {
+      const category = `${sourceOf(session)} · ${group}`
       const directory = session.location.directory
       const project = data.project.get(session.projectID)
       const root = session.subpath ? path.resolve(directory, ...session.subpath.split("/").map(() => "..")) : directory
@@ -223,7 +225,10 @@ export function DialogSessionList() {
         return option(session, date === today ? "Today" : date)
       })
 
-    return [...pinned.map((session) => option(session, "Pinned")), ...remaining]
+    // Source first: OpenCode groups above KikiCode, keeping recent-first order inside each source.
+    const ordered = [...pinned.map((session) => option(session, "Pinned")), ...remaining]
+    const rank = (item: { category?: string }) => (item.category?.startsWith("KikiCode") ? 1 : 0)
+    return ordered.sort((a, b) => rank(a) - rank(b))
   })
 
   onMount(() => dialog.setSize("large"))

@@ -19,15 +19,19 @@ export function PromptMetadataRow(props: {
   agentAlpha: number
   modelAlpha: number
   variantAlpha: number
+  kikiAuto?: boolean
+  onToggleKikiAuto?: () => void
 }) {
   const theme = useTheme()
   const dimensions = useTerminalDimensions()
   // The row's own width once laid out: beside the session tabs the prompt is narrower than the terminal.
   const [measured, setMeasured] = createSignal<number>()
+  const [kikiHover, setKikiHover] = createSignal(false)
+  const showKiki = () => dimensions().width >= 44 && props.kikiAuto !== undefined && !!props.onToggleKikiAuto
   const layout = createMemo(() => {
     if (props.mode === "shell") return { agent: props.agent ?? "Shell", model: "" }
     return promptMetadataLayout({
-      width: measured() ?? Math.max(0, dimensions().width - (dimensions().width < 44 ? 9 : 13)),
+      width: Math.max(0, (measured() ?? Math.max(0, dimensions().width - (dimensions().width < 44 ? 9 : 13))) - (showKiki() ? 12 : 0)),
       terminalWidth: dimensions().width,
       agent: props.agent ?? "",
       auto: props.auto,
@@ -45,10 +49,12 @@ export function PromptMetadataRow(props: {
       flexGrow={1}
       flexShrink={1}
       minWidth={0}
+      justifyContent="space-between"
       onSizeChange={function (this: BoxRenderable) {
         setMeasured(this.width)
       }}
     >
+      <box flexDirection="row" gap={1} flexGrow={1} flexShrink={1} minWidth={0}>
       <Show
         when={(props.mode === "shell" || props.agent) && (layout().agent || layout().model)}
         fallback={<box height={1} />}
@@ -110,6 +116,19 @@ export function PromptMetadataRow(props: {
             </Show>
           </box>
         </Show>
+      </Show>
+      </box>
+      <Show when={showKiki()}>
+        <text
+          flexShrink={0}
+          fg={props.kikiAuto || kikiHover() ? theme.text.base : theme.text.muted}
+          attributes={props.kikiAuto || kikiHover() ? TextAttributes.BOLD : undefined}
+          onMouseOver={() => setKikiHover(true)}
+          onMouseOut={() => setKikiHover(false)}
+          onMouseUp={() => props.onToggleKikiAuto?.()}
+        >
+          Auto JB {props.kikiAuto ? "on" : "off"}
+        </text>
       </Show>
     </box>
   )

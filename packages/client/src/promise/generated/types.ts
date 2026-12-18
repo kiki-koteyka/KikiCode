@@ -2911,6 +2911,7 @@ export type SessionInfo = {
   parentID?: SessionID
   fork?: { sessionID: SessionID; boundary: SessionForkBoundary }
   projectID: ProjectID
+  source?: "kikicode" | "opencode"
   agent?: AgentID
   model?: ModelRef
   cost: MoneyUSD
@@ -4594,6 +4595,7 @@ export type ExperimentalSessionImportInput = {
         | { readonly type: "through"; readonly messageID: string }
     }
     readonly projectID: string
+    readonly source?: "kikicode" | "opencode"
     readonly agent?: string
     readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string }
     readonly cost: number

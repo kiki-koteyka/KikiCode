@@ -1,19 +1,30 @@
 import { DateTime, Schema } from "effect"
+import { getTableColumns, sql } from "drizzle-orm"
 import { Model } from "@opencode/schema/model"
 import { Provider } from "@opencode/schema/provider"
 import { AbsolutePath, RelativePath } from "../schema.js"
 import { SessionCwdStore } from "./cwd-store.js"
 import { SessionSchema } from "./schema.js"
-import type { SessionTable } from "./sql.js"
+import { SessionTable } from "./sql.js"
 import { PersistedRevert } from "@opencode/schema/session-revert"
 import { Money } from "@opencode/schema/money"
 
 const decodeRevert = Schema.decodeUnknownSync(PersistedRevert)
 
-export function fromRow(row: typeof SessionTable.$inferSelect): SessionSchema.Info {
+export type SessionSource = "kikicode" | "opencode"
+
+/** Which database row this session came from (the TEMP VIEW returns main rows first). */
+export const sourceColumn = sql<SessionSource>`CASE WHEN EXISTS (SELECT 1 FROM main."session_v2" AS m WHERE m."id" = "session_v2"."id") THEN 'kikicode' ELSE 'opencode' END`
+
+export const sessionSelect = { ...getTableColumns(SessionTable), source: sourceColumn }
+
+export function fromRow(
+  row: typeof SessionTable.$inferSelect & { source?: SessionSource },
+): SessionSchema.Info {
   return SessionSchema.Info.make({
     id: row.id,
     projectID: row.project_id,
+    source: row.source,
     title: row.title ?? undefined,
     parentID: row.parent_id ?? undefined,
     fork:

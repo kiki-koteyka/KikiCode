@@ -19,6 +19,7 @@ export interface Sources {
   readonly preferences?: AbsolutePath
   /** Read the Windows Group Policy registry key (`HKLM\SOFTWARE\Policies\opencode`). */
   readonly registry?: boolean
+  readonly shared?: AbsolutePath
   readonly global?: AbsolutePath
   readonly explicit?: AbsolutePath
   readonly direct: readonly AbsolutePath[]
@@ -88,9 +89,23 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
     return systemDirectory()
   })()
   const globalDirectory = AbsolutePath.make(global.config)
+  // KikiCode keeps its own settings directory but reuses the OpenCode configuration (providers, agents,
+  // MCP) underneath it so OpenCode sessions and agents keep working without exporting anything.
+  const sharedCandidate =
+    path.basename(global.config) === "kikicode"
+      ? AbsolutePath.make(path.join(path.dirname(global.config), "opencode"))
+      : undefined
+  const sharedDirectory =
+    sharedCandidate && (yield* fs.isDir(sharedCandidate).pipe(Effect.orElseSucceed(() => false)))
+      ? sharedCandidate
+      : undefined
   const globalAgentsDirectory = AbsolutePath.make(path.join(global.home, ".agents"))
   const globalClaudeDirectory = AbsolutePath.make(path.join(global.home, ".claude"))
-  const configDirectories = [...(system ? [system] : []), globalDirectory]
+  const configDirectories = [
+    ...(system ? [system] : []),
+    ...(sharedDirectory ? [sharedDirectory] : []),
+    globalDirectory,
+  ]
   const globalRoots = yield* Effect.forEach(
     [...configDirectories, globalClaudeDirectory, globalAgentsDirectory],
     (item) => fs.resolve(item),
@@ -163,6 +178,7 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
     system: globalEnabled && system ? { path: system, present: yield* fs.isDir(system) } : undefined,
     preferences,
     registry: platformManaged && process.platform === "win32",
+    ...(globalEnabled && sharedDirectory ? { shared: sharedDirectory } : {}),
     global: globalEnabled ? globalDirectory : undefined,
     explicit: options?.file ? AbsolutePath.make(path.resolve(options.file)) : undefined,
     direct: visible.filter((item) => ![".agents", ".claude", ".opencode"].includes(path.basename(item))).toReversed(),

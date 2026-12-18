@@ -391,6 +391,10 @@ export const layer = (options?: Options) =>
         // Integration documents load right after managed policies: every remote, user, and project layer overrides
         // their settings, and since policies evaluate earliest-loaded first, only managed policies outrank theirs.
         // Global entries sit below explicit and direct files; project directories rank above them.
+        // Shared OpenCode config sits below KikiCode's own settings and above integrations.
+        const sharedSupplementary = sources.shared
+          ? yield* loadDirectory(sources.shared, references).pipe(Effect.orDie)
+          : []
         const globalSupplementary = sources.global
           ? yield* loadDirectory(sources.global, references).pipe(Effect.orDie)
           : []
@@ -426,6 +430,7 @@ export const layer = (options?: Options) =>
           ...managedPolicies,
           ...integrated.map((result) => result.document),
           ...wellknownDocuments.flat(),
+          ...sharedSupplementary,
           ...globalSupplementary,
           ...explicit,
           ...direct,

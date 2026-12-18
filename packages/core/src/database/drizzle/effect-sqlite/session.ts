@@ -27,6 +27,8 @@ export interface EffectSQLiteQueryEffectHKT extends QueryEffectHKTBase {
  * `transactionStatements: false` (see `database/sqlite.workerd.ts`) so callers skip SQLite
  * pragmas and `BeginTransaction` overrides.
  */
+import { isActive, rewriteQuery } from "../../kiki-sources.js"
+
 export interface NativeTransactionSqlClient extends SqlClient {
   readonly transactionStatements: false
 }
@@ -67,7 +69,8 @@ export class EffectSQLiteSession extends SQLiteEffectSession<EffectSQLiteQueryEf
   }
 
   private execute(query: Query, params: unknown[], method: SQLiteExecuteMethod | "values") {
-    const statement = this.client.unsafe(query.sql, params)
+    const rewritten = rewriteQuery(query.sql, params, isActive())
+    const statement = this.client.unsafe(rewritten.sql, rewritten.params)
     if (method === "values") return statement.values.pipe(Effect.withTracerEnabled(false))
     if (method === "get")
       return statement.withoutTransform.pipe(

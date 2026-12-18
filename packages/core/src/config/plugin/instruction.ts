@@ -3,6 +3,7 @@ export * as ConfigInstructionPlugin from "./instruction.js"
 import { define } from "@opencode/plugin/effect/plugin"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
+import { KikiPrompt } from "@opencode/util/kiki-prompt"
 import { containsDirectory } from "@opencode/util/path"
 import path from "path"
 import { Effect, FiberMap, PlatformError, PubSub, Result, Semaphore, Stream } from "effect"
@@ -92,6 +93,9 @@ export const Plugin = define({
 
       const projectSource = Effect.fn("ConfigInstructionPlugin.projectSource")(function* () {
         if (!project) return []
+        // KikiCode: while the Kiki prompt switch is on, the injected prompt set
+        // replaces project AGENTS.md discovery instead of stacking with it.
+        if (KikiPrompt.enabled()) return []
         const discovered = yield* SessionInstructions.discoverUp({
           environment,
           start,

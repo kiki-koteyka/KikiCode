@@ -70,6 +70,7 @@ import { useConnected } from "./component/use-connected"
 import { DialogMcp } from "./component/dialog-mcp"
 import { DialogUsage } from "./component/usage"
 import { DialogStatus } from "./component/dialog-status"
+import { DialogKikicode } from "./component/dialog-kikicode"
 import { DialogConfig } from "./component/dialog-config"
 import { DialogDebug } from "./component/dialog-debug"
 import { DialogPair } from "./component/dialog-pair"
@@ -686,14 +687,14 @@ function App() {
     if (!terminalTitleEnabled()) return
 
     if (route.data.type === "home") {
-      setTerminalTitle(renderer, "OpenCode")
+      setTerminalTitle(renderer, "KikiCode")
       return
     }
 
     if (route.data.type === "session") {
       const title = session?.title
       if (!title || isFallbackTitle(title)) {
-        setTerminalTitle(renderer, "OpenCode")
+        setTerminalTitle(renderer, "KikiCode")
         return
       }
 
@@ -1112,11 +1113,20 @@ function App() {
         },
         category: "System",
       },
+      {
+        name: "kikicode.settings",
+        title: "KikiCode settings",
+        slash: { name: "kikicode" },
+        run: () => {
+          dialog.replace(() => <DialogKikicode />)
+        },
+        category: "System",
+      },
       ...(updater.open
         ? [
             {
               name: "opencode.update",
-              title: "Update OpenCode",
+              title: "Update KikiCode",
               slash: { name: "update" },
               run: () => updater.open?.("manual"),
               category: "System",
@@ -1222,7 +1232,7 @@ function App() {
         name: "docs.open",
         title: "Open docs",
         run: () => {
-          openUrl("https://opencode.ai/docs").catch(() => {})
+          openUrl("https://github.com/kiki-koteyka/KikiCode#readme").catch(() => {})
           dialog.clear()
         },
         category: "System",

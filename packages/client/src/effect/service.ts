@@ -69,7 +69,7 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
     })
   })
   const found = yield* Effect.gen(function* () {
-    const registration = yield* registered(options.file, timing.requestTimeout)
+    const registration = yield* registered(options.file, timing.requestTimeout, true)
     const info = registration.info
     const service = registration.service
     if (registration.timedOut && info !== undefined) {
@@ -157,9 +157,16 @@ const read = Effect.fnUntraced(function* (file?: string) {
   return yield* decode(text.value).pipe(Effect.option, Effect.map(Option.getOrUndefined))
 })
 
-const registered = Effect.fnUntraced(function* (file?: string, timeout?: number) {
+const isRunning = (pid: number) =>
+  Effect.try({ try: () => process.kill(pid, 0), catch: () => false }).pipe(Effect.orElseSucceed(() => false))
+
+const registered = Effect.fnUntraced(function* (file?: string, timeout?: number, aliveOnly = false) {
   const info = yield* read(file)
   if (info === undefined) return { info: undefined, service: undefined, timedOut: false }
+  // A registration left behind by a dead process (crash, installer update, task kill) must not hold the
+  // startup behind a spawn delay and a probe timeout before a fresh contender can start. Discovery still
+  // probes the endpoint, so a healthy service whose registration PID is wrong is reported as before.
+  if (aliveOnly && !(yield* isRunning(info.pid))) return { info: undefined, service: undefined, timedOut: false }
   return { info, ...(yield* Effect.promise(() => probeResult(info, timeout))) }
 })
 

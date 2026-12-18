@@ -41,6 +41,8 @@ export interface DialogSelectProps<T> {
   noMatchView?: JSX.Element
   options: DialogSelectOption<T>[]
   flat?: boolean
+  /** Show the vertical scrollbar on the right when the list overflows. Defaults to hidden. */
+  scrollbar?: boolean
   filterThreshold?: number
   ref?: (ref: DialogSelectRef<T>) => void
   onMove?: (option: DialogSelectOption<T>) => void
@@ -828,7 +830,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
             // Under new designs rows run edge to edge: a 1-cell gutter holds the selection bar on the left.
             paddingLeft={newDesigns() ? 0 : 1}
             paddingRight={newDesigns() ? 0 : 1}
-            scrollbarOptions={{ visible: false }}
+            scrollbarOptions={props.scrollbar ? {} : { visible: false }}
             scrollAcceleration={scrollAcceleration()}
             ref={(r: ScrollBoxRenderable) => {
               scroll = r

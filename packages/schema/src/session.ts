@@ -37,6 +37,8 @@ export const Info = Schema.Struct({
     boundary: ForkBoundary,
   }).pipe(optional),
   projectID: Project.ID,
+  /** Database that owns the session: KikiCode's own store or an attached OpenCode database. */
+  source: Schema.Literals(["kikicode", "opencode"]).pipe(optional),
   agent: Agent.ID.pipe(optional),
   model: Model.Ref.pipe(optional),
   cost: Money.USD,

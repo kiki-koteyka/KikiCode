@@ -15,7 +15,7 @@ import { SessionMessage } from "./message.js"
 import { Session } from "@opencode/schema/session"
 import { SessionMessageTable, SessionTable } from "./sql.js"
 import { SessionInbox } from "./inbox.js"
-import { fromRow } from "./info.js"
+import { fromRow, sessionSelect } from "./info.js"
 import { LiveText } from "./runner/live-text.js"
 import { LiveToolMetadata } from "./runner/live-tool-metadata.js"
 
@@ -165,7 +165,7 @@ const layer = Layer.effect(
 
     return Service.of({
       get: Effect.fnUntraced(function* (sessionID) {
-        const row = yield* db.select().from(SessionTable).where(eq(SessionTable.id, sessionID)).get().pipe(Effect.orDie)
+        const row = yield* db.select(sessionSelect).from(SessionTable).where(eq(SessionTable.id, sessionID)).get().pipe(Effect.orDie)
         return row ? fromRow(row) : undefined
       }),
       list: Effect.fn("SessionStore.list")(function* (input = {}) {
@@ -210,7 +210,7 @@ const layer = Layer.effect(
           )
         }
         const query = db
-          .select()
+          .select(sessionSelect)
           .from(SessionTable)
           .where(conditions.length > 0 ? and(...conditions) : undefined)
           .orderBy(
@@ -312,10 +312,16 @@ const layer = Layer.effect(
         return message && { sessionID: row.session_id, message: LiveText.overlay(LiveToolMetadata.overlay(message)) }
       }),
       listSuspended: Effect.fn("SessionStore.listSuspended")(function* () {
+        // Recovery is owned by the process whose database holds the session; never adopt claims in the shared OpenCode DB.
         return yield* db
           .select({ sessionID: SessionTable.id })
           .from(SessionTable)
-          .where(isNotNull(SessionTable.time_suspended))
+          .where(
+            and(
+              isNotNull(SessionTable.time_suspended),
+              sql`${SessionTable.id} IN (SELECT "id" FROM main."session_v2")`,
+            ),
+          )
           .all()
           .pipe(
             Effect.orDie,
@@ -352,6 +358,7 @@ const layer = Layer.effect(
           .where(
             and(
               isNotNull(SessionTable.time_suspended),
+              sql`${SessionTable.id} IN (SELECT "id" FROM main."session_v2")`,
               notInArray(SessionTable.parent_id, db.select({ id: SessionTable.id }).from(SessionTable)),
             ),
           )

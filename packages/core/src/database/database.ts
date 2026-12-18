@@ -9,6 +9,7 @@ import { closeSync, existsSync, openSync } from "node:fs"
 import { chmod } from "node:fs/promises"
 import { isAbsolute, join } from "path"
 import { DatabaseMigration } from "./migration.js"
+import { KikiSources } from "./kiki-sources.js"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 
 const makeDatabase = EffectDrizzleSqlite.makeWithDefaults()
@@ -32,7 +33,54 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/st
 // cross-object I/O.
 // Only a database file the user opens imports their legacy auth.json; in-memory and injected databases belong to
 // embedders and tests, which must not pick up the user's credentials.
-const databaseLayer = (lock: Effect.Effect<Semaphore.Semaphore>, legacyCredentials = false) =>
+type SourceClient = {
+  run(query: string): Effect.Effect<unknown, unknown>
+  all<T>(query: string): Effect.Effect<T[], unknown>
+  transaction<A>(work: (tx: SourceClient) => Effect.Effect<A, unknown>): Effect.Effect<A, unknown>
+}
+
+// Exposes an existing OpenCode database as a second session source on the KikiCode connection.
+// Failures only disable the merge; the main database keeps working on its own.
+const installSources = (db: unknown, source: { filename: string; dataDir: string }) =>
+  Effect.gen(function* () {
+    KikiSources.setActive(false)
+    if (process.env.KIKICODE_SOURCES === "0") return
+    if (!KikiSources.isKikiMainDatabase(source.filename, source.dataDir)) return
+    const opencode = KikiSources.opencodeDatabasePath()
+    if (!existsSync(opencode)) return
+    const client = db as SourceClient
+    const attached = yield* client
+      .run(KikiSources.attachStatement(opencode))
+      .pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)))
+    if (!attached) return
+    const detach = client.run("DETACH DATABASE oc").pipe(Effect.ignore)
+    const tables = yield* client
+      .all<{ name: string }>("SELECT name FROM oc.sqlite_master WHERE type = 'table'")
+      .pipe(
+        Effect.map((rows) => new Set(rows.map((row) => row.name))),
+        Effect.catch(() => Effect.succeed(new Set<string>())),
+      )
+    if (KikiSources.requiredTables().some((name) => !tables.has(name))) {
+      yield* detach
+      return
+    }
+    const installed = yield* client
+      .transaction((tx) =>
+        Effect.forEach(KikiSources.installStatements(), (statement) => tx.run(statement), { discard: true }),
+      )
+      .pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)))
+    if (!installed) {
+      yield* detach
+      return
+    }
+    KikiSources.setActive(true)
+  })
+
+const databaseLayer = (
+  lock: Effect.Effect<Semaphore.Semaphore>,
+  legacyCredentials = false,
+  source?: { filename: string; dataDir: string },
+) =>
   Layer.effect(
     Service,
     Effect.gen(function* () {
@@ -47,6 +95,8 @@ const databaseLayer = (lock: Effect.Effect<Semaphore.Semaphore>, legacyCredentia
       }
       const semaphore = yield* lock
       yield* semaphore.withPermit(DatabaseMigration.apply(db, { legacyCredentials }))
+      if (source) yield* installSources(db, source)
+      else KikiSources.setActive(false)
 
       return { db }
     }).pipe(Effect.orDie),
@@ -67,16 +117,17 @@ function lockFor(filename: string) {
 export function layer(options: Options = { path: ":memory:" }) {
   return Layer.unwrap(
     Effect.gen(function* () {
-      const provide = (filename: string) =>
+      const provide = (filename: string, source?: { filename: string; dataDir: string }) =>
         (filename === ":memory:"
           ? databaseLayer(Semaphore.make(1))
-          : databaseLayer(Effect.succeed(lockFor(filename)), true)
+          : databaseLayer(Effect.succeed(lockFor(filename)), true, source)
         ).pipe(Layer.provide(sqliteLayer({ filename })))
       const filename = options.path ?? ":memory:"
       if (filename === ":memory:") return provide(filename)
-      const file = isAbsolute(filename) ? filename : join((yield* Global.Service).data, filename)
+      const global = yield* Global.Service
+      const file = isAbsolute(filename) ? filename : join(global.data, filename)
       yield* Effect.promise(() => restrictToOwner(file))
-      return provide(file)
+      return provide(file, { filename: file, dataDir: global.data })
     }),
   )
 }
