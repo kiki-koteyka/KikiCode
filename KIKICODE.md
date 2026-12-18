@@ -1,6 +1,6 @@
 # KikiCode
 
-KikiCode is a local, opinionated fork of [OpenCode](https://github.com/anomalyco/opencode) (base: v2.3.0)
+KikiCode is a local, opinionated fork of [OpenCode](https://github.com/anomalyco/opencode) (base: v2.5.1)
 with its own brand, its own config/data roots and the **Kiki Prompt Engine** (the Auto JB switch), appearance
 presets, agent editor and an OpenCode **version spoof** that keeps built-in free models working. It is not
 affiliated with or endorsed by the OpenCode team.
@@ -354,7 +354,7 @@ Release builds use `OPENCODE_CHANNEL=latest` for both the CLI and the desktop ap
 `latest` to the `prod` identity: product name KikiCode, app id `com.kikicode.desktop`, prod icons). Do not pass
 `prod` to the CLI build: the CLI service channel is `latest`, so an unknown `prod` channel falls into the custom
 channel hash port block (5000–8999) and writes `service-prod.json`, leaving the desktop waiting for `service.json`
-on port 28910. `OPENCODE_VERSION` (e.g. `0.1.0-kiki.34`) stamps the app, bundled CLI and installer version.
+on port 28910. `OPENCODE_VERSION` (e.g. `0.1.0-kiki.35`) stamps the app, bundled CLI and installer version.
 
 ## Tests
 

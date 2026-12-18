@@ -9,12 +9,12 @@
 
 <p align="center"><strong>Локальный форк OpenCode, в котором работают встроенные бесплатные модели и который не лезет в OpenCode.</strong></p>
 
-<p align="center">На базе OpenCode v2.3.0 · Десктопное приложение, CLI, веб-интерфейс и TUI</p>
+<p align="center">На базе OpenCode v2.5.1 · Десктопное приложение, CLI, веб-интерфейс и TUI</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="Bun 1.4.4" src="https://img.shields.io/badge/bun-1.4.4-black.svg">
-  <img alt="Base: OpenCode v2.3.0" src="https://img.shields.io/badge/base-OpenCode%20v2.3.0-4b5563.svg">
+  <img alt="Base: OpenCode v2.5.1" src="https://img.shields.io/badge/base-OpenCode%20v2.5.1-4b5563.svg">
   <a href="https://github.com/kiki-koteyka/KikiCode/releases"><img alt="GitHub Releases" src="https://img.shields.io/badge/releases-GitHub-007ec6.svg"></a>
 </p>
 
@@ -86,8 +86,8 @@ KikiCode держит собственные каталоги конфига, д
 
 | Пункт | Статус |
 | --- | --- |
-| База | OpenCode v2.3.0 |
-| Апстрим | OpenCode 2.6.4 ещё не перенесён |
+| База | OpenCode v2.5.1 |
+| Апстрим | OpenCode 2.6.4 (переписывание на Rust/Rune) ещё не перенесён |
 | Обновления | Десктоп: GitHub Releases (changelog + проверенный инсталлятор); CLI и веб: вручную |
 
 ## Структура репозитория

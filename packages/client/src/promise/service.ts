@@ -51,7 +51,7 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
     while (true) {
       if (Date.now() >= deadline)
         throw pool.failure() ?? new Error("Timed out waiting for the background service to start")
-      const registration = await registered(options.file, timing.requestTimeout)
+      const registration = await registered(options.file, timing.requestTimeout, true)
       if (registration.timedOut && registration.info !== undefined) {
         timeouts = {
           info: registration.info,
@@ -121,9 +121,10 @@ async function read(file?: string) {
   }
 }
 
-async function registered(file?: string, timeout?: number) {
+async function registered(file?: string, timeout?: number, aliveOnly = false) {
   const info = await read(file)
-  if (info === undefined || !isRunning(info.pid)) return { info: undefined, service: undefined, timedOut: false }
+  if (info === undefined) return { info: undefined, service: undefined, timedOut: false }
+  if (aliveOnly && !isRunning(info.pid)) return { info: undefined, service: undefined, timedOut: false }
   return { info, ...(await probeResult(info, timeout)) }
 }
 

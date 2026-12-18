@@ -1,14 +1,12 @@
 import { describe, expect } from "bun:test"
-import { Effect, Layer } from "effect"
+import { Cause, Effect, Exit, Layer } from "effect"
 import {
+  AI,
   ai,
-  DecisionClient,
+  type AIService,
   type DecisionModel,
-  EmbeddingClient,
   type EmbeddingModel,
-  ImageClient,
   type ImageModel,
-  VideoClient,
   type VideoModel,
 } from "../../src/effect.js"
 import { it } from "../lib/effect.js"
@@ -25,7 +23,7 @@ const sentImage = (model: ImageModel) =>
     const calls: Array<Call> = []
     yield* ai.image
       .generate({ model, prompt: "A red circle" })
-      .pipe(Effect.exit, Effect.provide(ImageClient.layer.pipe(Layer.provide(record(calls)))))
+      .pipe(Effect.exit, Effect.provide(AI.layer.pipe(Layer.provide(record(calls)))))
     return calls
   })
 
@@ -34,7 +32,7 @@ const sentVideo = (model: VideoModel) =>
     const calls: Array<Call> = []
     yield* ai.video
       .start({ model, prompt: "A red circle" })
-      .pipe(Effect.exit, Effect.provide(VideoClient.layer.pipe(Layer.provide(record(calls)))))
+      .pipe(Effect.exit, Effect.provide(AI.layer.pipe(Layer.provide(record(calls)))))
     return calls
   })
 
@@ -47,7 +45,7 @@ const sentDecision = (model: DecisionModel) =>
         input: [{ type: "text", text: "The sky is red." }],
         questions: [{ name: "red", type: "predicate", instructions: "Is the sky red?" }],
       })
-      .pipe(Effect.exit, Effect.provide(DecisionClient.layer.pipe(Layer.provide(record(calls)))))
+      .pipe(Effect.exit, Effect.provide(AI.layer.pipe(Layer.provide(record(calls)))))
     return calls
   })
 
@@ -56,7 +54,7 @@ const sentEmbedding = (model: EmbeddingModel) =>
     const calls: Array<Call> = []
     yield* ai.embedding
       .generate({ model, values: ["The sky is red."] })
-      .pipe(Effect.exit, Effect.provide(EmbeddingClient.layer.pipe(Layer.provide(record(calls)))))
+      .pipe(Effect.exit, Effect.provide(AI.layer.pipe(Layer.provide(record(calls)))))
     return calls
   })
 
@@ -543,12 +541,12 @@ const videos: ReadonlyArray<Case<VideoModel>> = [
     auth: ["authorization", "Bearer minimax-key"],
   },
   {
-    name: "minimax (minimax-cn, Hailuo)",
+    name: "minimax (minimax-cn)",
     load: async () => {
       const { model } = await import("@opencode/ai/providers/minimax/videos")
-      return model("MiniMax-Hailuo-2.3", { ...shared, apiKey: "minimax-key", baseURL: "https://api.minimax.cn" })
+      return model("MiniMax-H3", { ...shared, apiKey: "minimax-key", baseURL: "https://api.minimax.cn" })
     },
-    url: "https://api.minimax.cn/v1/video_generation",
+    url: "https://api.minimax.cn/v2/video_generation",
     auth: ["authorization", "Bearer minimax-key"],
   },
   {
@@ -561,6 +559,15 @@ const videos: ReadonlyArray<Case<VideoModel>> = [
     auth: ["x-goog-api-key", "google-key"],
     provider: "google",
   },
+  {
+    name: "xai",
+    load: async () => {
+      const { model } = await import("@opencode/ai/providers/xai/videos")
+      return model("grok-imagine-video-1.5", { ...shared, apiKey: "xai-key" })
+    },
+    url: "https://api.x.ai/v1/videos/generations",
+    auth: ["authorization", "Bearer xai-key"],
+  },
 ]
 
 describe("video entrypoints", () => {
@@ -569,6 +576,21 @@ describe("video entrypoints", () => {
       Effect.gen(function* () {
         const model = yield* Effect.promise(entry.load)
         expectRequest(yield* sentVideo(model), model, entry)
+      }),
+    )
+})
+
+describe("video entrypoint model options", () => {
+  // Model-level options from settings (as models.dev or config set them) become defaults on every request.
+  for (const entry of [
+    { name: "xai", modelID: "grok-imagine-video-1.5", load: () => import("@opencode/ai/providers/xai/videos") },
+    { name: "google", modelID: "gemini-omni-1.2-flash", load: () => import("@opencode/ai/providers/google/videos") },
+  ])
+    it.effect(`providers/${entry.name}/videos keeps provider options from settings`, () =>
+      Effect.gen(function* () {
+        const { model } = yield* Effect.promise(entry.load)
+        const calls = yield* sentVideo(model(entry.modelID, { apiKey: "key", future_option: true }))
+        expect(JSON.parse(calls[0].body).future_option).toBe(true)
       }),
     )
 })
@@ -589,6 +611,62 @@ describe("embedding entrypoints", () => {
       Effect.gen(function* () {
         const model = yield* Effect.promise(entry.load)
         expectRequest(yield* sentEmbedding(model), model, entry)
+      }),
+    )
+})
+
+describe("openai-compatible without a baseURL", () => {
+  // Settings from config may omit the TypeScript-required baseURL. Every kind fails before sending, so the key never
+  // reaches a host it wasn't meant for.
+  const untyped = <Model>(model: (modelID: string, settings: never) => Model, modelID: string): Model =>
+    // oxlint-disable-next-line no-restricted-globals -- Config JSON reaches package entrypoints untyped.
+    Reflect.apply(model, undefined, [modelID, { ...shared, apiKey: "compatible-key" }])
+  const cases: ReadonlyArray<readonly [string, Effect.Effect<unknown, unknown, AIService>]> = [
+    [
+      "chat",
+      Effect.promise(() => import("@opencode/ai/providers/openai-compatible")).pipe(
+        Effect.flatMap((entry) => ai.generate({ model: untyped(entry.model, "chat-model"), prompt: "Hello" })),
+      ),
+    ],
+    [
+      "images",
+      Effect.promise(() => import("@opencode/ai/providers/openai-compatible/images")).pipe(
+        Effect.flatMap((entry) =>
+          ai.image.generate({ model: untyped(entry.model, "gpt-image-2"), prompt: "A red circle" }),
+        ),
+      ),
+    ],
+    [
+      "embeddings",
+      Effect.promise(() => import("@opencode/ai/providers/openai-compatible/embeddings")).pipe(
+        Effect.flatMap((entry) =>
+          ai.embedding.generate({ model: untyped(entry.model, "text-embedding-3-small"), values: ["The sky is red."] }),
+        ),
+      ),
+    ],
+    [
+      "decisions",
+      Effect.promise(() => import("@opencode/ai/providers/openai-compatible/decisions")).pipe(
+        Effect.flatMap((entry) =>
+          ai.decision.generate({
+            model: untyped(entry.model, "jev"),
+            input: [{ type: "text", text: "The sky is red." }],
+            questions: [{ name: "red", type: "predicate", instructions: "Is the sky red?" }],
+          }),
+        ),
+      ),
+    ],
+  ]
+  for (const [kind, send] of cases)
+    it.effect(`${kind} fails without sending a request`, () =>
+      Effect.gen(function* () {
+        const calls: Array<Call> = []
+        // Making the model throws, so the call dies before it sends.
+        const exit = yield* send.pipe(Effect.exit, Effect.provide(AI.layer.pipe(Layer.provide(record(calls)))))
+        expect(calls).toHaveLength(0)
+        expect(Exit.isFailure(exit) && String(Cause.squash(exit.cause))).toContain(
+          "OpenAI-compatible providers require a baseURL",
+        )
       }),
     )
 })

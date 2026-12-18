@@ -37,8 +37,7 @@ if (app) {
   // The installer uses the channel's icons; the rest of the app is already built and signed.
   await $`bun ./script/copy-icons.ts ${resolveChannel()}`
   await $`bunx electron-builder ${flags} --prepackaged ${app}`
-  const installer = `kikicode-desktop-${os}-${cli.cpu}.exe`
-  await cp(`dist/${installer}`, path.join(out, installer))
+  await cp(`dist/kikicode-desktop-win-${cli.cpu}.exe`, path.join(out, `kikicode-desktop-win-${cli.cpu}.exe`))
 }
 
 if (!app && os === "linux") {
@@ -65,23 +64,18 @@ if (!app && os === "win") {
 }
 
 // electron-builder writes resources/app-update.yml only for dmg, zip and nsis targets, not for --dir builds.
-// electron-updater reads its feed from that file, so write the one those targets would.
+// electron-updater reads its feed from that file, so write the one those targets would: every publish option, as JSON
+// scalars are valid YAML.
 async function writeUpdateConfig(resources: string) {
-  const publish = getConfig().publish as { provider: string; owner?: string; repo?: string; url?: string; channel?: string }
-  const name: string = (await Bun.file("package.json").json()).name
-  const channel = publish.channel ?? (resolveChannel() === "prod" ? "latest" : resolveChannel())
-  const url =
-    publish.url ??
-    (publish.provider === "github" && publish.owner && publish.repo
-      ? `https://github.com/${publish.owner}/${publish.repo}`
-      : "")
+  const config = {
+    ...getConfig().publish,
+    updaterCacheDirName: "kikicode-desktop-updater",
+  }
+
   await Bun.write(
     path.join(resources, "app-update.yml"),
-    [
-      `provider: ${publish.provider}`,
-      `url: ${url}`,
-      `channel: ${channel}`,
-      `updaterCacheDirName: '${name.replace(/[/\\:*?"<>|]/g, "").toLowerCase()}-updater'`,
-    ].join("\n") + "\n",
+    Object.entries(config)
+      .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
+      .join("\n") + "\n",
   )
 }

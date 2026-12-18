@@ -1,3 +1,4 @@
+/// <reference path="./markdown.d.ts" />
 export * as KikiPrompt from "./kiki-prompt.js"
 
 // KikiCode Prompt Engine.

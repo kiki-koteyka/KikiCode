@@ -17,9 +17,13 @@
   } catch (e) {}
   var kikiForced = kikiScheme === "light" || kikiScheme === "dark"
 
+  // A custom theme's cached background, so the page keeps its colour until the bundle applies the theme.
+  var cachedBg = themeId === "oc-2" ? null : localStorage.getItem("opencode-theme-bg-" + mode)
+  var baseBg = cachedBg || (isDark ? "#080808" : "#fafafa")
+
   document.documentElement.dataset.theme = themeId
   document.documentElement.dataset.colorScheme = kikiForced ? kikiScheme : mode
-  var page = kikiForced && kikiPage ? kikiPage : isDark ? "#080808" : "#fafafa"
+  var page = kikiForced && kikiPage ? kikiPage : baseBg
   document.documentElement.style.backgroundColor = page
   if (kikiForced) document.documentElement.dataset.kikiAppearance = "1"
 

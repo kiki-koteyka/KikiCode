@@ -129,28 +129,28 @@ test("global --server and --standalone flags parse in any position for server-co
 
   const url = "http://127.0.0.1:43210"
   const serverCases: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
-    [["--server", url, "session", "list"], "opencode session list"],
-    [["session", "--server", url, "list"], "opencode session list"],
-    [["session", "list", "--server", url], "opencode session list"],
-    [["session", "--server", url, "delete", "ses_123"], "opencode session delete"],
-    [["--server", url, "plugin", "list"], "opencode plugin list"],
-    [["plugin", "--server", url, "list"], "opencode plugin list"],
-    [["plugin", "list", "--server", url], "opencode plugin list"],
-    [["plugin", "--server", url, "check"], "opencode plugin check"],
-    [["plugin", "--server", url, "update"], "opencode plugin update"],
-    [["--server", url, "mcp", "list"], "opencode mcp list"],
-    [["mcp", "--server", url, "list"], "opencode mcp list"],
-    [["mcp", "list", "--server", url], "opencode mcp list"],
-    [["mcp", "--server", url, "auth", "linear"], "opencode mcp auth"],
-    [["mcp", "--server", url, "logout", "linear"], "opencode mcp logout"],
-    [["auth", "--server", url, "list"], "opencode auth list"],
-    [["debug", "--server", url, "config"], "opencode debug config"],
-    [["debug", "--server", url, "agents"], "opencode debug agents"],
-    [["debug", "--server", url, "heap-dump"], "opencode debug heap-dump"],
-    [["--server", url, "models"], "opencode models"],
-    [["models", "--server", url], "opencode models"],
-    [["--server", url, "run", "hello"], "opencode run"],
-    [["run", "hello", "--server", url], "opencode run"],
+    [["--server", url, "session", "list"], "kikicode session list"],
+    [["session", "--server", url, "list"], "kikicode session list"],
+    [["session", "list", "--server", url], "kikicode session list"],
+    [["session", "--server", url, "delete", "ses_123"], "kikicode session delete"],
+    [["--server", url, "plugin", "list"], "kikicode plugin list"],
+    [["plugin", "--server", url, "list"], "kikicode plugin list"],
+    [["plugin", "list", "--server", url], "kikicode plugin list"],
+    [["plugin", "--server", url, "check"], "kikicode plugin check"],
+    [["plugin", "--server", url, "update"], "kikicode plugin update"],
+    [["--server", url, "mcp", "list"], "kikicode mcp list"],
+    [["mcp", "--server", url, "list"], "kikicode mcp list"],
+    [["mcp", "list", "--server", url], "kikicode mcp list"],
+    [["mcp", "--server", url, "auth", "linear"], "kikicode mcp auth"],
+    [["mcp", "--server", url, "logout", "linear"], "kikicode mcp logout"],
+    [["auth", "--server", url, "list"], "kikicode auth list"],
+    [["debug", "--server", url, "config"], "kikicode debug config"],
+    [["debug", "--server", url, "agents"], "kikicode debug agents"],
+    [["debug", "--server", url, "heap-dump"], "kikicode debug heap-dump"],
+    [["--server", url, "models"], "kikicode models"],
+    [["models", "--server", url], "kikicode models"],
+    [["--server", url, "run", "hello"], "kikicode run"],
+    [["run", "hello", "--server", url], "kikicode run"],
   ]
 
   for (const [args, expectedPath] of serverCases) {
@@ -161,7 +161,33 @@ test("global --server and --standalone flags parse in any position for server-co
 
   captured.length = 0
   await runArgs(["session", "--standalone", "list"])
-  expect(captured).toEqual([{ path: "opencode session list", server: undefined, standalone: true }])
+  expect(captured).toEqual([{ path: "kikicode session list", server: undefined, standalone: true }])
+
+  const inferred = [
+    ["example.com", "https://example.com"],
+    ["example.com:8443/base", "https://example.com:8443/base"],
+    ["localhost:4096", "http://localhost:4096"],
+    ["127.0.0.1:4096", "http://127.0.0.1:4096"],
+    ["[::1]:4096", "http://[::1]:4096"],
+    ["http://example.com", "http://example.com"],
+  ]
+  for (const [server, expected] of inferred) {
+    captured.length = 0
+    await runArgs(["--server", server, "session", "list"])
+    expect(captured).toEqual([{ path: "kikicode session list", server: expected, standalone: false }])
+  }
+
+  for (const server of ["ftp://example.com", "exa mple.com"]) {
+    captured.length = 0
+    await expect(runArgs(["--server", server, "session", "list"])).rejects.toMatchObject({
+      errors: [
+        {
+          message: `Invalid value for flag --server: "${server}". Expected an http(s) server URL or a host such as example.com`,
+        },
+      ],
+    })
+    expect(captured).toEqual([])
+  }
 
   await expect(runArgs(["plugin", "add", "some-plugin", "--server", url])).rejects.toThrow()
   await expect(runArgs(["plugin", "remove", "some-plugin", "--server", url])).rejects.toThrow()

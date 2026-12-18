@@ -107,6 +107,34 @@ async function releaseChecksum(checksumUrl: string, assetName: string, version: 
 export const make = Effect.fn("Updater.platform")(function* (currentVersion: string) {
   let pending: PendingUpdate | undefined
   let details: ReleaseDetails | null = null
+  let installOnQuit = false
+  let installing = false
+
+  // Install a verified update once the user quits, as the updater preference promises.
+  const installOnQuitHandler = () => {
+    if (installing || !installOnQuit) return
+    const installer = pending?.installerPath
+
+    if (!installer) return
+    installing = true
+
+    try {
+      const child = spawn(installer, ["--updated", "/S", "/NCRC", "--force-run"], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      })
+
+      child.once("error", () => {
+        installing = false
+      })
+      child.unref()
+    } catch {
+      installing = false
+    }
+  }
+
+  app.on("before-quit", installOnQuitHandler)
 
   const checkForUpdate = Effect.tryPromise({
     try: async (): Promise<UpdateTarget | undefined> => {
@@ -199,10 +227,17 @@ export const make = Effect.fn("Updater.platform")(function* (currentVersion: str
     }
 
     const started = () => settle(Effect.void)
-    const fail = (error: Error) => settle(Effect.fail(error))
+
+    const fail = (error: Error) => {
+      installing = false
+      settle(Effect.fail(error))
+    }
+
     app.once("before-quit", started)
 
     try {
+      installing = true
+
       const child = spawn(installer, ["--updated", "/S", "/NCRC", "--force-run"], {
         detached: true,
         stdio: "ignore",
@@ -227,6 +262,13 @@ export const make = Effect.fn("Updater.platform")(function* (currentVersion: str
     }),
   )
 
+  const setInstallOnQuit = (enabled: boolean) => {
+    installOnQuit = enabled
+  }
+
+  // The Windows installer can be disarmed until quit, so there is no pending macOS Squirrel state.
+  const isPendingQuitInstall = () => false
+
   const externalInstall = (url: string) =>
     Effect.tryPromise({
       try: () => shell.openExternal(url),
@@ -238,6 +280,12 @@ export const make = Effect.fn("Updater.platform")(function* (currentVersion: str
     stageUpdate,
     installAndRestart,
     externalInstall,
+    setInstallOnQuit,
+    isPendingQuitInstall,
     release: (): ReleaseDetails | null => details,
-  } satisfies Platform & { readonly release: () => ReleaseDetails | null }
+  } satisfies Platform & {
+    readonly release: () => ReleaseDetails | null
+    readonly setInstallOnQuit: (enabled: boolean) => void
+    readonly isPendingQuitInstall: () => boolean
+  }
 })

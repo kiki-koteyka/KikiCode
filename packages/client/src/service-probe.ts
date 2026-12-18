@@ -36,11 +36,12 @@ function fail(message: string) {
 }
 
 /**
- * The default registration file. KikiCode keeps its own state directory so the
- * service election can never read or replace an OpenCode Desktop service.
+ * The default registration file. An empty `XDG_STATE_HOME` means unset, matching the XDG
+ * specification and `roots()` in `packages/util/src/global-roots.ts`, so the client and server
+ * always resolve the same registration path.
  */
 export function fallback() {
-  return join(process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local", "state"), "kikicode", "service.json")
+  return join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"), "kikicode", "service.json")
 }
 
 /** Whether two registrations describe the same service instance. */

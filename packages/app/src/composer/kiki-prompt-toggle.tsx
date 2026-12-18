@@ -2,7 +2,6 @@ import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid
 import { Portal } from "solid-js/web"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
-import { Switch } from "@opencode/ui/switch"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { showToast } from "@opencode/ui/toast"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -315,16 +314,13 @@ export function KikiPromptToggle(props: KikiPromptToggleProps) {
           >
             <span class="whitespace-nowrap">{language.t("composer.kikicode.autoJb")}</span>
             <span
-              class="relative flex h-3.5 w-6 shrink-0 items-center rounded-full border border-current/30 transition-colors"
+              class="inline-flex h-4 w-7 shrink-0 items-center rounded-full border border-current/30 p-px transition-colors"
               classList={{ "bg-v2-state-bg-success!": enabled() }}
               aria-hidden="true"
             >
               <span
-                class="absolute h-2.5 w-2.5 rounded-full bg-current transition-transform duration-150"
-                classList={{
-                  "translate-x-2.5": enabled(),
-                  "translate-x-0.5": !enabled(),
-                }}
+                class="block size-3 rounded-full bg-current transition-transform duration-150"
+                classList={{ "translate-x-3": enabled() }}
               />
             </span>
           </Button>
@@ -387,14 +383,24 @@ export function KikiPromptToggle(props: KikiPromptToggleProps) {
                     {language.t("composer.kikicode.autoJb.switchDescription")}
                   </div>
                 </div>
-                <Switch
-                  checked={enabled()}
-                  onChange={(checked) => void patch({ enabled: checked })}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={enabled()}
+                  aria-label={language.t("composer.kikicode.autoJb")}
                   disabled={busy()}
-                  hideLabel
+                  class="inline-flex h-4 w-7 shrink-0 items-center rounded-full border border-current/30 p-px transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  classList={{
+                    "bg-v2-state-bg-success! text-v2-state-fg-success": enabled(),
+                    "bg-v2-background-bg-layer-02 text-v2-text-text-muted": !enabled(),
+                  }}
+                  onClick={() => void patch({ enabled: !enabled() })}
                 >
-                  {language.t("composer.kikicode.autoJb")}
-                </Switch>
+                  <span
+                    class="block size-3 rounded-full bg-current transition-transform duration-150"
+                    classList={{ "translate-x-3": enabled() }}
+                  />
+                </button>
               </div>
             </div>
 

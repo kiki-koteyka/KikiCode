@@ -9,12 +9,12 @@ English | [Русский](README.ru.md)
 
 <p align="center"><strong>A local fork of OpenCode that keeps the built-in free models working and stays out of OpenCode's way.</strong></p>
 
-<p align="center">Based on OpenCode v2.3.0 · Desktop app, CLI, web UI and TUI</p>
+<p align="center">Based on OpenCode v2.5.1 · Desktop app, CLI, web UI and TUI</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="Bun 1.4.4" src="https://img.shields.io/badge/bun-1.4.4-black.svg">
-  <img alt="Base: OpenCode v2.3.0" src="https://img.shields.io/badge/base-OpenCode%20v2.3.0-4b5563.svg">
+  <img alt="Base: OpenCode v2.5.1" src="https://img.shields.io/badge/base-OpenCode%20v2.5.1-4b5563.svg">
   <a href="https://github.com/kiki-koteyka/KikiCode/releases"><img alt="GitHub Releases" src="https://img.shields.io/badge/releases-GitHub-007ec6.svg"></a>
 </p>
 
@@ -86,8 +86,8 @@ KikiCode keeps its own config, data, cache and state directories, and managed se
 
 | Item | Status |
 | --- | --- |
-| Base | OpenCode v2.3.0 |
-| Upstream | OpenCode 2.6.4 not merged yet |
+| Base | OpenCode v2.5.1 |
+| Upstream | OpenCode 2.6.4 (Rust/Rune rewrite) not merged yet |
 | Updates | Desktop: GitHub Releases (changelog + verified installer); CLI and web UI: manual |
 
 ## Repository layout

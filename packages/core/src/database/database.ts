@@ -1,7 +1,7 @@
-﻿export * as Database from "./database.js"
+export * as Database from "./database.js"
 
 import { EffectDrizzleSqlite } from "./drizzle.js"
-import { sqliteLayer, supportsForeignKeyToggle, supportsTuningPragmas } from "#sqlite"
+import { sqliteLayer } from "#sqlite"
 import { Context, Effect, Layer, Schema, Semaphore } from "effect"
 import type { SqlClient } from "effect/sql"
 import { Global } from "@opencode/util/global"
@@ -31,6 +31,8 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/st
 // releasing a shared semaphore resumes the waiting object's fiber inside the
 // releasing object's I/O context, where its first storage call is rejected as
 // cross-object I/O.
+// Only a database file the user opens imports their legacy auth.json; in-memory and injected databases belong to
+// embedders and tests, which must not pick up the user's credentials.
 type SourceClient = {
   run(query: string): Effect.Effect<unknown, unknown>
   all<T>(query: string): Effect.Effect<T[], unknown>
@@ -74,25 +76,25 @@ const installSources = (db: unknown, source: { filename: string; dataDir: string
     KikiSources.setActive(true)
   })
 
-const databaseLayer = (lock: Effect.Effect<Semaphore.Semaphore>, source?: { filename: string; dataDir: string }) =>
+const databaseLayer = (
+  lock: Effect.Effect<Semaphore.Semaphore>,
+  legacyCredentials = false,
+  source?: { filename: string; dataDir: string },
+) =>
   Layer.effect(
     Service,
     Effect.gen(function* () {
       const db = yield* makeDatabase
-      // An injected Durable Object client may run under a non-workerd module condition in tests.
-      const durableObject = EffectDrizzleSqlite.managesTransactionsNatively(db.$client)
-
-      if (supportsTuningPragmas && !durableObject) {
+      // Durable Object SQLite rejects tuning pragmas and `PRAGMA foreign_keys` (which it enforces by default).
+      if (!EffectDrizzleSqlite.managesTransactionsNatively(db.$client)) {
         yield* db.run("PRAGMA journal_mode = WAL")
         yield* db.run("PRAGMA synchronous = NORMAL")
         yield* db.run("PRAGMA busy_timeout = 5000")
         yield* db.run("PRAGMA cache_size = -64000")
-        yield* db.run("PRAGMA wal_checkpoint(PASSIVE)")
+        yield* db.run("PRAGMA foreign_keys = ON")
       }
-      // Durable Object SQLite always enforces foreign keys and rejects the pragma.
-      if (supportsForeignKeyToggle && !durableObject) yield* db.run("PRAGMA foreign_keys = ON")
       const semaphore = yield* lock
-      yield* semaphore.withPermit(DatabaseMigration.apply(db))
+      yield* semaphore.withPermit(DatabaseMigration.apply(db, { legacyCredentials }))
       if (source) yield* installSources(db, source)
       else KikiSources.setActive(false)
 
@@ -116,9 +118,10 @@ export function layer(options: Options = { path: ":memory:" }) {
   return Layer.unwrap(
     Effect.gen(function* () {
       const provide = (filename: string, source?: { filename: string; dataDir: string }) =>
-        databaseLayer(filename === ":memory:" ? Semaphore.make(1) : Effect.succeed(lockFor(filename)), source).pipe(
-          Layer.provide(sqliteLayer({ filename })),
-        )
+        (filename === ":memory:"
+          ? databaseLayer(Semaphore.make(1))
+          : databaseLayer(Effect.succeed(lockFor(filename)), true, source)
+        ).pipe(Layer.provide(sqliteLayer({ filename })))
       const filename = options.path ?? ":memory:"
       if (filename === ":memory:") return provide(filename)
       const global = yield* Global.Service
