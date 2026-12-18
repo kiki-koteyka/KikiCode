@@ -345,17 +345,24 @@ mod native {
             && !id.chars().any(char::is_control)
     }
 
-    /// Resolves the global OpenCode themes folder matching CLI config discovery
-    /// (`OPENCODE_CONFIG_DIR/themes`, else `<XDG_CONFIG_HOME || <home>/.config>/opencode/themes`).
-    fn user_themes_dir() -> Option<PathBuf> {
-        if let Some(custom) = std::env::var_os("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()) {
-            return Some(PathBuf::from(custom).join("themes"));
+    /// Resolves the global themes folders: `OPENCODE_CONFIG_DIR/themes` (or
+    /// `KIKICODE_CONFIG_DIR/themes`) when set, else both `<config>/opencode/themes` and
+    /// `<config>/kikicode/themes` (`kikicode` scanned after `opencode`, so it overrides by id).
+    fn user_themes_dirs() -> Vec<PathBuf> {
+        if let Some(custom) = std::env::var_os("KIKICODE_CONFIG_DIR")
+            .filter(|v| !v.is_empty())
+            .or_else(|| std::env::var_os("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()))
+        {
+            return vec![PathBuf::from(custom).join("themes")];
         }
-        let base = std::env::var_os("XDG_CONFIG_HOME")
+        let Some(base) = std::env::var_os("XDG_CONFIG_HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
-            .or_else(|| rune::dirs::home_from(|k| std::env::var_os(k)).map(|home| home.join(".config")))?;
-        Some(base.join("opencode").join("themes"))
+            .or_else(|| rune::dirs::home_from(|k| std::env::var_os(k)).map(|home| home.join(".config")))
+        else {
+            return Vec::new();
+        };
+        vec![base.join("opencode").join("themes"), base.join("kikicode").join("themes")]
     }
 
     fn parse_theme_file(path: &Path) -> Option<ThemeEntry> {
@@ -415,11 +422,15 @@ mod native {
 
     fn scan_entries(project_dir: Option<&Path>) -> Vec<ThemeEntry> {
         let mut merged = BTreeMap::new();
-        if let Some(user_dir) = user_themes_dir() {
+        for user_dir in user_themes_dirs() {
             scan_dir(&user_dir, &mut merged);
         }
         if let Some(proj) = project_dir {
             scan_dir(&proj.join(".opencode").join("themes"), &mut merged);
+            scan_dir(&proj.join(".kikicode").join("themes"), &mut merged);
+        }
+        if let Some((id, name, tokens)) = crate::appearance::kikicode_theme::entry() {
+            merged.insert(id, (name, tokens));
         }
         merged
             .into_iter()

@@ -1,5 +1,5 @@
-//! OpenCode-specific `rune_update` configuration: dual-protocol `AnomalyFeed`
-//! (`anoma.ly/release` and `opencode.ai/update`), trust policies, and host hooks.
+//! KikiCode-specific `rune_update` configuration: GitHub Releases feed,
+//! trust policies, and host hooks.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,8 +8,15 @@ use rune_update::config::{
     DEFAULT_CHECK_INTERVAL, DEFAULT_INITIAL_DELAY, DEFAULT_MANIFEST_TIMEOUT,
     UpdaterConfig as RuneUpdaterConfig,
 };
-const DEFAULT_SERVICE_URL: &str = "https://opencode.ai/update";
-use rune_update::feed::{AnomalyFeed, AnomalyProtocol, Feed, allowed_update_url, is_loopback_http};
+/// KikiCode's GitHub Releases repository root; the default feed reads
+/// `releases/latest/download/latest.json` from it.
+const DEFAULT_SERVICE_URL: &str = "https://github.com/kiki-koteyka/KikiCode";
+const GITHUB_OWNER: &str = "kiki-koteyka";
+const GITHUB_REPO: &str = "KikiCode";
+const MANIFEST_ASSET: &str = "latest.json";
+use rune_update::feed::{
+    Feed, GitHubReleasesFeed, StaticJsonFeed, VersionPolicy, allowed_update_url, is_loopback_http,
+};
 use rune_update::hooks::{ExternalOpen, ProfileLease, UpdateHooks};
 use rune_update::model::BuildChannel;
 use rune_update::trust::{MacTeamPolicy, SignatureMode, TrustPolicy, WindowsPublisherPolicy};
@@ -17,20 +24,19 @@ use rune_update::trust::{MacTeamPolicy, SignatureMode, TrustPolicy, WindowsPubli
 #[cfg(target_os = "linux")]
 use crate::config_os::{linux_package_name, linux_wm_class};
 
-/// Channel bundle IDs eligible for macOS team updates (`packages/desktop/src/main/identity.ts`).
+/// Channel bundle IDs eligible for macOS updates.
 pub const TEAM_BUNDLE_ID: &str = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-    Some(ch) if matches!(ch.as_bytes(), b"stable") => "ai.opencode.desktop",
-    Some(ch) if matches!(ch.as_bytes(), b"beta") => "anomaly.opencode-rune.beta",
-    _ => "ai.opencode.desktop.dev",
+    Some(ch) if matches!(ch.as_bytes(), b"stable") => "com.kikicode.desktop",
+    Some(ch) if matches!(ch.as_bytes(), b"beta") => "com.kikicode.desktop.beta",
+    _ => "com.kikicode.desktop.dev",
 };
 
-const MAC_SIGNING_TEAM: &str = "5NZ4Q7NXJ4";
 pub(crate) const LEGACY_ENV_PREFIX: &str = "OPENCODE_UPDATE";
 const HELPER_PREFIX: &str = "opencode-update-helper-";
 
 pub(crate) const GUI_EXE_NAMES: &[&str] = &[
-    "OpenCode",
-    "OpenCode Dev",
+    "KikiCode",
+    "KikiCode Dev",
     "opencode-desktop",
     "opencode-dev",
     "opencode-dev-local",
@@ -38,6 +44,9 @@ pub(crate) const GUI_EXE_NAMES: &[&str] = &[
 ];
 
 pub(crate) const EXCLUDED_SIBLING_BINARIES: &[&str] = &[
+    "kikicode-cli",
+    "kikicode-cli-dev",
+    "kikicode",
     "opencode-cli",
     "opencode-pty",
     "opencode-browser-engine",
@@ -260,7 +269,7 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
     let feed_ch = feed_channel_for(&service, effective_build_channel());
     let version = crate::build_version();
     let user_agent = format!(
-        "opencode/{}/{version}/desktop",
+        "kikicode/{}/{version}/desktop",
         wire_channel_for(&service, &feed_ch)
     );
     let loopback_debug = cfg!(debug_assertions) && is_loopback_http(&service);
@@ -272,7 +281,7 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
         .with_user_agent(user_agent)
         .with_manifest_timeout(manifest_timeout());
 
-    cfg.app_slug = "opencode-rune".to_owned();
+    cfg.app_slug = "kikicode".to_owned();
     cfg.bundle_id = bundle_id_for_os();
     cfg.initial_delay = initial_delay();
     cfg.check_interval = DEFAULT_CHECK_INTERVAL;
@@ -299,44 +308,14 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
         cfg.extra_warm_binaries = vec![format!("share/{}/opencode-cli", linux_package_name())];
     }
 
-    let mac_team = {
-        #[cfg(target_os = "macos")]
-        {
-            if loopback_debug && debug_skip_gatekeeper() {
-                MacTeamPolicy::Disabled
-            } else {
-                MacTeamPolicy::TeamId(MAC_SIGNING_TEAM.to_owned())
-            }
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = loopback_debug;
-            MacTeamPolicy::TeamId(MAC_SIGNING_TEAM.to_owned())
-        }
-    };
+    let _ = loopback_debug;
+    // KikiCode release builds are unsigned; there is no Developer ID team to pin.
+    let mac_team = MacTeamPolicy::Disabled;
 
-    let windows_publisher = {
-        #[cfg(windows)]
-        {
-            if loopback_debug {
-                WindowsPublisherPolicy::Disabled
-            } else {
-                WindowsPublisherPolicy::AnyOf(
-                    crate::windows::ACCEPTED_PUBLISHERS
-                        .iter()
-                        .map(|s| (*s).to_owned())
-                        .collect(),
-                )
-            }
-        }
-        #[cfg(not(windows))]
-        {
-            WindowsPublisherPolicy::AnyOf(vec![crate::windows::EXPECTED_PUBLISHER.to_owned()])
-        }
-    };
+    let windows_publisher = WindowsPublisherPolicy::Disabled;
 
-    // Keep Ed25519 verification disabled until Anomaly embeds a real verifying public key so
-    // enabling manifest signing server-side never bricks installed clients.
+    // KikiCode ships unsigned builds and its own GitHub Releases feed; payload integrity is
+    // enforced by the SHA-256 checksum from the manifest parsed above.
     cfg.trust = TrustPolicy {
         ed25519_public_keys: Vec::new(),
         signature_mode: SignatureMode::Disabled,
@@ -347,15 +326,21 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
     cfg
 }
 
-pub(crate) fn build_feed(service: &str, feed_channel: &str) -> Arc<dyn Feed> {
-    let unified = is_unified_service(service);
-    let artifact = if unified { "desktop" } else { "desktop-rune" };
-    let protocol = if unified {
-        AnomalyProtocol::UnifiedApi
-    } else {
-        AnomalyProtocol::Auto
-    };
-    Arc::new(AnomalyFeed::new(service, "opencode", artifact, feed_channel).with_protocol(protocol))
+pub(crate) fn build_feed(service: &str, _feed_channel: &str) -> Arc<dyn Feed> {
+    // A debug feed override (`OPENCODE_RUNE_UPDATE_FEED`) is a full manifest URL
+    // (`.../latest.json`) talking the static `schema: 1` JSON format.
+    if service != DEFAULT_SERVICE_URL {
+        return Arc::new(
+            StaticJsonFeed::new(service)
+                .with_id("kikicode-debug")
+                .with_version_policy(VersionPolicy::SemverNewer),
+        );
+    }
+    Arc::new(
+        GitHubReleasesFeed::latest_download(GITHUB_OWNER, GITHUB_REPO)
+            .with_asset_name(MANIFEST_ASSET)
+            .with_version_policy(VersionPolicy::SemverNewer),
+    )
 }
 
 /// Parses a raw `rune-update` apply-failure string (`"Could not install <ver>: <why>"` on

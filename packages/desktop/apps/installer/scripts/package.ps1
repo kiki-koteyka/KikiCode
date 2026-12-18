@@ -1,9 +1,9 @@
 # Builds OpenCode (Rune)'s Windows artifacts into -Out:
 #
-#   OpenCode-Rune-<version>-windows-<arch>.tar.zst    the install folder (opencode-desktop.exe, opencode-desktop.dll,
+#   KikiCode-<version>-windows-<arch>.tar.zst          the install folder (opencode-desktop.exe, opencode-desktop.dll,
 #                                                     i18n/ non-English locales, the toasts' icon, the licences), the updater's windows-<arch>-zst target
-#   OpenCode-Rune-<version>-windows-<arch>.zip        legacy DEFLATE zip of the same folder (windows-<arch> target)
-#   OpenCode-Rune-<version>-windows-<arch>-setup.exe  the setup, with the .tar.zst payload embedded
+#   KikiCode-<version>-windows-<arch>.zip              legacy DEFLATE zip of the same folder (windows-<arch> target)
+#   KikiCode-<version>-windows-<arch>-setup.exe        the setup, with the .tar.zst payload embedded
 #
 #   pwsh apps/installer/scripts/package.ps1 -Out <folder> [-Profile release|dev] [-Arch x64|arm64]
 #        [-Cargo <command>] [-Payload <archive>] [-NoPgo] [-StaleProfileOk]
@@ -33,9 +33,11 @@
 #
 # Environment, as the macOS build reads it (every artifact of a build gets the same):
 #   OPENCODE_RUNE_VERSION, OPENCODE_RUNE_BUILD_CHANNEL   required; `opencode-desktop --version` must report them
-#   OPENCODE_RUNE_WINDOW_TITLE                           default "OpenCode" on stable, "OpenCode Dev" on dev/other
-#   OPENCODE_RUNE_BUNDLE_ID                              default "ai.opencode.desktop" on stable, "ai.opencode.desktop.dev" on dev, "ai.opencode.desktop.local" on other
-#   OPENCODE_RUNE_URL_SCHEME                             default "opencode" on stable/dev, "opencode-local" on other
+#   KIKICODE_CLI_BIN                                     path to the built KikiCode CLI executable to bundle as opencode-cli.exe
+#   KIKICODE_CLI_VERSION                                 version written to opencode-cli.version beside the bundled CLI
+#   OPENCODE_RUNE_WINDOW_TITLE                           default "KikiCode" on stable, "KikiCode Dev" on dev/other
+#   OPENCODE_RUNE_BUNDLE_ID                              default "com.kikicode.desktop" on stable, ".dev" on dev, ".local" on other
+#   OPENCODE_RUNE_URL_SCHEME                             default "kikicode" on stable/dev, "kikicode-local" on other
 #
 # -Cargo runs cargo another way, such as a build throttle ("pwsh tools/cargo.ps1 +1.99.1").
 #
@@ -76,7 +78,7 @@ $profileDir = switch ($Profile) { 'release' { 'release' } 'release-thin' { 'rele
 [string[]]$profileFlags = @(switch ($Profile) { 'release' { '--release' } 'release-thin' { '--profile', 'release-thin' } default { } })
 $bin = Join-Path $target $profileDir
 [string[]]$flags = $profileFlags + @(if ($cross) { '--target', $triple })
-$stem = "OpenCode-Rune-$version-windows-$Arch"
+$stem = "KikiCode-$version-windows-$Arch"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
 
@@ -235,12 +237,15 @@ if ($Payload) {
             }
             if ($smokeRaw) { Remove-Item -Recurse -Force $smokeRaw -ErrorAction SilentlyContinue }
         }
-        if ($reported -ne "opencode-rune $version ($channel)") { throw "opencode-desktop --version reported '$reported', expected 'opencode-rune $version ($channel)'" }
+        if ($reported -ne "kikicode-rune $version ($channel)") { throw "opencode-desktop --version reported '$reported', expected 'kikicode-rune $version ($channel)'" }
     }
-    if ($env:OPENCODE_RUNE_BUNDLE_CLI -ne '0') {
-        $js = if (Get-Command bun -ErrorAction SilentlyContinue) { 'bun' } elseif (Get-Command node -ErrorAction SilentlyContinue) { 'node' } else { throw 'Need bun or node on PATH to fetch bundled opencode-cli.' }
-        & $js (Join-Path $root 'scripts/fetch-cli.mjs') --target "windows-$Arch" --dest $stage --channel $channel
-        if ($LASTEXITCODE -ne 0) { throw 'fetching bundled opencode-cli failed' }
+    if ($env:KIKICODE_CLI_BIN) {
+        Copy-Item -LiteralPath $env:KIKICODE_CLI_BIN -Destination (Join-Path $stage 'kikicode-cli.exe') -Force
+        if ($env:KIKICODE_CLI_VERSION) {
+            Set-Content -LiteralPath (Join-Path $stage 'kikicode-cli.version') -Value $env:KIKICODE_CLI_VERSION -NoNewline -Encoding ascii
+        }
+    } elseif ($env:OPENCODE_RUNE_BUNDLE_CLI -ne '0') {
+        throw 'Set KIKICODE_CLI_BIN to the KikiCode CLI executable to bundle the local CLI, or set OPENCODE_RUNE_BUNDLE_CLI=0.'
     }
     $toastIcon = if ($channel -eq 'stable') { 'apps/desktop/assets/icon-prod/art-512.png' } else { 'apps/desktop/assets/icon-dev/art-512.png' }
     Copy-Item (Join-Path $root $toastIcon) (Join-Path $stage 'notification-icon.png')

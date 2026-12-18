@@ -7,6 +7,7 @@
 pub mod background;
 pub mod custom_themes;
 pub mod fonts;
+pub mod kikicode_theme;
 pub mod knobs;
 pub mod language;
 pub mod renderer;
@@ -203,9 +204,16 @@ pub(crate) fn warm_launch_theme() {
             || crate::flag("--live")
             || (crate::harness_writes() && crate::realtime()));
     let saved = use_saved.then(load_cached_settings);
-    let theme_id = crate::arg("--color-theme")
+    let explicit_theme = crate::arg("--color-theme");
+    let theme_id = explicit_theme
+        .clone()
         .or_else(|| saved.as_ref().map(|s| s.theme.clone()))
         .unwrap_or_else(|| crate::themes::DEFAULT.to_owned());
+    let theme_id = if explicit_theme.is_some() {
+        theme_id
+    } else {
+        kikicode_theme::override_theme_id(&theme_id)
+    };
     let scheme = crate::arg("--scheme")
         .map(|name| crate::settings::Scheme::parse(&name))
         .or_else(|| saved.as_ref().map(|s| s.scheme))
@@ -316,7 +324,8 @@ impl App {
     pub fn apply_appearance(&mut self) {
         crate::language::apply(self);
         custom_themes::ensure_initial_loaded(self);
-        crate::themes::set_active(&self.settings.theme);
+        let theme_id = kikicode_theme::override_theme_id(&self.settings.theme);
+        crate::themes::set_active(&theme_id);
         crate::keymap::overrides::apply(&self.settings.keybinds);
         self.apply_reduce_motion();
         fonts::ensure_for_settings(&self.settings, None);
