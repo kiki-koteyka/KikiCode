@@ -386,15 +386,15 @@ export function KikiPromptToggle(props: KikiPromptToggleProps) {
                 {language.t("composer.kikicode.autoJb.kicker")}
               </div>
               <span
-                class="inline-flex h-5 items-center gap-1 rounded-full border border-current/30 px-1.5 text-[10.5px] font-[600]"
+                class="mr-0.5 block size-2 shrink-0 rounded-full transition-colors"
                 classList={{
-                  "bg-v2-state-bg-success text-v2-state-fg-success": enabled(),
-                  "bg-v2-background-bg-layer-02 text-v2-text-text-muted": !enabled(),
+                  "bg-v2-state-fg-success": enabled(),
+                  "bg-v2-text-text-faint": !enabled(),
                 }}
-              >
-                <span class="size-1 rounded-full bg-current" aria-hidden="true" />
-                {language.t(enabled() ? "composer.kikicode.autoJb.status.on" : "composer.kikicode.autoJb.status.off")}
-              </span>
+                role="status"
+                aria-label={language.t(enabled() ? "composer.kikicode.autoJb.status.on" : "composer.kikicode.autoJb.status.off")}
+                title={language.t(enabled() ? "composer.kikicode.autoJb.status.on" : "composer.kikicode.autoJb.status.off")}
+              />
             </div>
 
             <div class="border-t border-v2-border-border-muted px-0.5 py-2">
