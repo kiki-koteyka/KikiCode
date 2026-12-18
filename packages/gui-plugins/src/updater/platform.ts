@@ -160,7 +160,17 @@ export const make = Effect.fn("Updater.platform")(function* (currentVersion: str
         return { mode: "external", version: release.version, url: release.url }
       }
 
+      const previous = pending
       pending = { release, asset, target: { mode: "restart", version: release.version } }
+
+      // The last-minute check an install runs rediscovers the release that is already staged; keep its verified
+      // installer so `installAndRestart` still finds it.
+      if (
+        previous?.installerPath &&
+        previous.target.version === pending.target.version &&
+        previous.asset.name === asset.name
+      )
+        pending.installerPath = previous.installerPath
 
       return pending.target
     },

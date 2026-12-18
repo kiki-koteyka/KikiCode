@@ -161,10 +161,10 @@ const setup: Plugin.MainSetup = async (ctx) => {
       after: "about",
       enabled: () => enabled,
       run(window) {
-        // Beta builds check in the focused window, which reports the result in-app.
-        if (build.channel !== "beta") return void runFork(show)
+        // Answer in the focused window whenever there is one, so the result and the Markdown changelog stay in-app.
+        if (window) return void provider.emit("check", null, window.id)
 
-        if (window) provider.emit("check", null, window.id)
+        return void runFork(show)
       },
     }),
   )
