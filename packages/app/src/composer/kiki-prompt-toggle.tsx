@@ -1,12 +1,14 @@
-import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js"
+import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import { Portal } from "solid-js/web"
 import { Button } from "@opencode/ui/button"
 import { Icon } from "@opencode/ui/icon"
+import { Select } from "@opencode/ui/select"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { showToast } from "@opencode/ui/toast"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useCommand } from "@/shell/commands/command"
 import { createKikiRetry, kikiPromptEnabled, setKikiPromptEnabled, useKikiApi } from "@/kiki-api"
+import "./kiki-prompt-toggle.css"
 
 type ProfileInfo = {
   id: string
@@ -161,11 +163,19 @@ export function KikiPromptToggle(props: KikiPromptToggleProps) {
       if (!(event.target instanceof Node)) return
 
       if (root?.contains(event.target) || card?.contains(event.target)) return
+
+      // A profile select's menu is portaled outside the card; interacting with it keeps the card open.
+      if (event.target instanceof Element && event.target.closest('[data-slot="select-v2-content"]')) return
+
       setOpen(false)
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !open()) return
+
+      // Escape first closes the open profile select menu; the next Escape closes the card.
+      if (document.querySelector('[data-slot="select-v2-content"]')) return
+
       event.preventDefault()
       setOpen(false)
       chevron?.focus()
@@ -234,6 +244,18 @@ export function KikiPromptToggle(props: KikiPromptToggleProps) {
 
   const profileName = (body: PromptInfo, id: string) =>
     body.profiles.find((profile) => profile.id === id)?.name ?? id
+
+  const modelOptions = (body: PromptInfo) => [
+    { id: "auto", name: language.t("composer.kikicode.autoJb.model.auto") },
+    { id: "none", name: language.t("composer.kikicode.autoJb.model.none") },
+    ...body.profiles.map((profile) => ({ id: profile.id, name: profile.name })),
+  ]
+
+  const modelItems = createMemo(() => {
+    const body = data()
+
+    return body ? modelOptions(body) : []
+  })
 
   const modelDescription = (body: PromptInfo) => {
     const current = props.model?.()?.modelID
@@ -405,28 +427,26 @@ export function KikiPromptToggle(props: KikiPromptToggleProps) {
             </div>
 
             <div class="border-t border-v2-border-border-muted px-0.5 py-2">
-              <label class="text-[12px] font-[600] leading-4" for="composer-kikicode-global-profile">
-                {language.t("composer.kikicode.autoJb.global")}
-              </label>
-              <div class="relative mt-1.5">
-                <select
-                  id="composer-kikicode-global-profile"
-                  data-action="composer-kikicode-global-profile"
-                  class="h-8 w-full appearance-none rounded-[8px] border border-v2-border-border-muted bg-v2-background-bg-layer-01 pl-2.5 pr-8 text-[12px] font-[500] text-v2-text-text-base disabled:opacity-60"
-                  value={body().global}
-                  disabled={busy() || !enabled()}
-                  onChange={(event) => void patch({ global: event.currentTarget.value })}
-                >
-                  <For each={body().profiles}>
-                    {(profile) => <option value={profile.id}>{profile.name}</option>}
-                  </For>
-                </select>
-                <Icon
-                  name="chevron-down"
-                  size="small"
-                  class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-v2-text-text-muted"
-                />
-              </div>
+              <div class="text-[12px] font-[600] leading-4">{language.t("composer.kikicode.autoJb.global")}</div>
+              <Select
+                data-action="composer-kikicode-global-profile"
+                aria-label={language.t("composer.kikicode.autoJb.global")}
+                class="kiki-card-select mt-1.5 !w-full !rounded-[8px]"
+                appearance="large"
+                surface="layer-1"
+                options={body().profiles}
+                current={body().profiles.find((profile) => profile.id === body().global)}
+                value={(profile) => profile.id}
+                label={(profile) => profile.name}
+                disabled={busy() || !enabled()}
+                placement="bottom-start"
+                gutter={4}
+                sameWidth
+                contentClass="kiki-card-select-content"
+                onSelect={(profile) => {
+                  if (profile && profile.id !== body().global) void patch({ global: profile.id })
+                }}
+              />
               <div class="mt-1 text-[10.5px] leading-[14px] text-v2-text-text-muted">
                 {language.t("composer.kikicode.autoJb.global.description")}
               </div>
@@ -434,34 +454,30 @@ export function KikiPromptToggle(props: KikiPromptToggleProps) {
 
             <div class="border-t border-v2-border-border-muted px-0.5 py-2">
               <div class="flex items-center justify-between gap-2">
-                <label class="text-[12px] font-[600] leading-4" for="composer-kikicode-model-profile">
-                  {language.t("composer.kikicode.autoJb.model")}
-                </label>
+                <div class="text-[12px] font-[600] leading-4">{language.t("composer.kikicode.autoJb.model")}</div>
                 <span class="text-[10.5px] leading-[14px] text-v2-text-text-muted">
                   {language.t(modelModeKey(body().model))}
                 </span>
               </div>
-              <div class="relative mt-1.5">
-                <select
-                  id="composer-kikicode-model-profile"
-                  data-action="composer-kikicode-model-profile"
-                  class="h-8 w-full appearance-none rounded-[8px] border border-v2-border-border-muted bg-v2-background-bg-layer-01 pl-2.5 pr-8 text-[12px] font-[500] text-v2-text-text-base disabled:opacity-60"
-                  value={body().model}
-                  disabled={busy() || !enabled()}
-                  onChange={(event) => void patch({ model: event.currentTarget.value })}
-                >
-                  <option value="auto">{language.t("composer.kikicode.autoJb.model.auto")}</option>
-                  <option value="none">{language.t("composer.kikicode.autoJb.model.none")}</option>
-                  <For each={body().profiles}>
-                    {(profile) => <option value={profile.id}>{profile.name}</option>}
-                  </For>
-                </select>
-                <Icon
-                  name="chevron-down"
-                  size="small"
-                  class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-v2-text-text-muted"
-                />
-              </div>
+              <Select
+                data-action="composer-kikicode-model-profile"
+                aria-label={language.t("composer.kikicode.autoJb.model")}
+                class="kiki-card-select mt-1.5 !w-full !rounded-[8px]"
+                appearance="large"
+                surface="layer-1"
+                options={modelItems()}
+                current={modelItems().find((option) => option.id === body().model)}
+                value={(option) => option.id}
+                label={(option) => option.name}
+                disabled={busy() || !enabled()}
+                placement="bottom-start"
+                gutter={4}
+                sameWidth
+                contentClass="kiki-card-select-content"
+                onSelect={(option) => {
+                  if (option && option.id !== body().model) void patch({ model: option.id })
+                }}
+              />
               <div class="mt-1 text-[10.5px] leading-[14px] text-v2-text-text-muted">
                 {modelDescription(body())}
               </div>

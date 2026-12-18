@@ -1,0 +1,15 @@
+/* The Auto JB card is portaled at z-index 100; its profile selects open their menus in a body portal. */
+[data-popper-positioner]:has([data-slot="select-v2-content"].kiki-card-select-content) {
+  z-index: 110 !important;
+}
+
+.kiki-card-select [data-slot="select-v2-value-text"] {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.kiki-card-select [data-slot="select-v2-chevron"] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+}
