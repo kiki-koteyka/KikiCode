@@ -1,10 +1,9 @@
 [English](README.md) | Русский
 
 <p align="center">
-  <img src="packages/app/public/favicon-v3.svg" width="72" height="72" alt="">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="packages/app/public/kikicode-wordmark-dark.svg">
-    <img src="packages/app/public/kikicode-wordmark-light.svg" alt="KikiCode" width="420" height="76">
+    <img src="packages/app/public/kikicode-wordmark-light.svg" alt="KikiCode" width="460">
   </picture>
 </p>
 
@@ -24,7 +23,6 @@
   <a href="#получить-kikicode">Получить KikiCode</a> ·
   <a href="#командная-строка">Командная строка</a> ·
   <a href="#изоляция-данных">Изоляция данных</a> ·
-  <a href="#сборка-из-исходников">Сборка из исходников</a> ·
   <a href="#статус-проекта">Статус</a>
 </p>
 
@@ -54,7 +52,6 @@
 | **CLI и TUI** | `kikicode-cli-win-x64.zip` — отдельный `kikicode.exe` (опционально; в десктопе есть **Install CLI**). |
 | **Контрольные суммы** | `SHA256SUMS` — SHA-256 для всех ассетов релиза. |
 | **Веб-интерфейс** | Идёт вместе с CLI; запуск через `kikicode serve` |
-| **Из исходников** | См. [Сборка из исходников](#сборка-из-исходников) |
 
 Упакованные десктоп-сборки обновляются сами из GitHub Releases: **Settings → Updates → Проверить обновления** (или пилюля обновления в заголовке) показывает список изменений релиза, скачивает `kikicode-desktop-win-x64.exe`, проверяет `SHA256SUMS`, ставит поверх работающего приложения и перезапускается; «Что нового» после перезапуска показывает те же заметки. Отдельные CLI и веб-интерфейс обновляются вручную.
 
@@ -84,42 +81,6 @@
 | Deep-link схема | `kikicode://` |
 
 KikiCode держит собственные каталоги конфига, данных, кэша и состояния, а порты managed service используют отдельный диапазон; подробности — в [KIKICODE.md](KIKICODE.md). Если установлен OpenCode, `~/.config/opencode` загружается как менее приоритетный слой конфига, а `~/.local/share/opencode/opencode.db` подключается на чтение и запись как дополнительный источник сессий — сессии OpenCode открываются без копирования и без живого сервера OpenCode. `KIKICODE_SOURCES=0` отключает объединение баз.
-
-## Сборка из исходников
-
-Проверено в Windows с Bun 1.4.4. Из корня репозитория:
-
-```powershell
-bun install --frozen-lockfile
-
-$env:OPENCODE_CHANNEL = "dev"
-$env:OPENCODE_VERSION = "0.1.0-kiki.1"
-
-bun run packages/cli/script/build.ts --single --skip-install --outdir=dist
-
-# Windows-десктоп находит собранный CLI через каталог baseline-пакета
-New-Item -ItemType Junction -Path packages\cli\dist\cli-windows-x64-baseline -Target packages\cli\dist\cli-windows-x64
-Set-Location packages\desktop
-bun run build
-cmd /c rmdir ..\cli\dist\cli-windows-x64-baseline
-```
-
-- Результат CLI: `packages/cli/dist/cli-<target>/bin/opencode.exe` (или `opencode` в Unix). Без `--skip-web-ui` в сборку встраивается локальный веб-интерфейс.
-- Результат desktop: `packages/desktop/out`; `bun run pack` из `packages/desktop` упаковывает приложение без подписи в `dist/desktop/` в корне репозитория.
-
-| Переменная | Значения | Назначение |
-| --- | --- | --- |
-| `OPENCODE_CHANNEL` | `dev` (по умолчанию), `beta`, `latest` (стабильный; скрипты десктопа также принимают `prod`) | Идентичность приложения, иконки и канал встроенного CLI. Релизный CLI собирать с `latest`, а не с `prod`: канал сервиса CLI называется `latest` (`service.json`, порт 28910) |
-| `OPENCODE_VERSION` | например `0.1.0-kiki.1` | Версия приложения и встроенного CLI |
-| `OPENCODE_TARGET` | `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64` | Платформа сборки; по умолчанию текущая |
-
-Запуск веб-интерфейса из собранного CLI:
-
-```powershell
-packages\cli\dist\cli-<target>\bin\opencode.exe serve --port 4096 --hostname 127.0.0.1
-```
-
-Точный каталог `cli-<target>` зависит от платформы сборки. Если задан `OPENCODE_SERVER_PASSWORD`, открыть `http://127.0.0.1:4096/?auth_token=<base64(opencode:PASSWORD)>`.
 
 ## Статус проекта
 

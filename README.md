@@ -1,10 +1,9 @@
 English | [Русский](README.ru.md)
 
 <p align="center">
-  <img src="packages/app/public/favicon-v3.svg" width="72" height="72" alt="">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="packages/app/public/kikicode-wordmark-dark.svg">
-    <img src="packages/app/public/kikicode-wordmark-light.svg" alt="KikiCode" width="420" height="76">
+    <img src="packages/app/public/kikicode-wordmark-light.svg" alt="KikiCode" width="460">
   </picture>
 </p>
 
@@ -24,7 +23,6 @@ English | [Русский](README.ru.md)
   <a href="#get-kikicode">Get KikiCode</a> ·
   <a href="#command-line">Command line</a> ·
   <a href="#data-isolation">Data isolation</a> ·
-  <a href="#build-from-source">Build from source</a> ·
   <a href="#project-status">Status</a>
 </p>
 
@@ -54,7 +52,6 @@ Download the latest build from [GitHub Releases](https://github.com/kiki-koteyka
 | **CLI and TUI** | `kikicode-cli-win-x64.zip` — standalone `kikicode.exe` (optional; the desktop app can also install it with **Install CLI**). |
 | **Checksums** | `SHA256SUMS` — SHA-256 checksums for every release asset. |
 | **Web UI** | Bundled with the CLI; start it with `kikicode serve` |
-| **From source** | See [Build from source](#build-from-source) |
 
 Packaged desktop builds update themselves from GitHub Releases: **Settings → Updates → Check for updates** (or the titlebar update pill) shows the release changelog, downloads `kikicode-desktop-win-x64.exe`, verifies `SHA256SUMS`, installs over the running app and relaunches; What's New after restart shows the same release notes. The standalone CLI and web UI are updated manually.
 
@@ -84,42 +81,6 @@ Packaged desktop builds update themselves from GitHub Releases: **Settings → U
 | Deep-link scheme | `kikicode://` |
 
 KikiCode keeps its own config, data, cache and state directories, and managed service ports use a separate range; see [KIKICODE.md](KIKICODE.md) for port details. When an OpenCode installation is present, `~/.config/opencode` is loaded as a lower-priority config layer and `~/.local/share/opencode/opencode.db` is attached read-write as an additional session source, so OpenCode sessions open without copying and without a live OpenCode server. Set `KIKICODE_SOURCES=0` to keep the databases separate.
-
-## Build from source
-
-Tested on Windows with Bun 1.4.4. From the repository root:
-
-```powershell
-bun install --frozen-lockfile
-
-$env:OPENCODE_CHANNEL = "dev"
-$env:OPENCODE_VERSION = "0.1.0-kiki.1"
-
-bun run packages/cli/script/build.ts --single --skip-install --outdir=dist
-
-# Windows desktop resolves the built CLI through the baseline package directory
-New-Item -ItemType Junction -Path packages\cli\dist\cli-windows-x64-baseline -Target packages\cli\dist\cli-windows-x64
-Set-Location packages\desktop
-bun run build
-cmd /c rmdir ..\cli\dist\cli-windows-x64-baseline
-```
-
-- CLI output: `packages/cli/dist/cli-<target>/bin/opencode.exe` (or `opencode` on Unix). Without `--skip-web-ui` the local web UI is embedded.
-- Desktop output: `packages/desktop/out`; `bun run pack` from `packages/desktop` packages the app unsigned into the repository-root `dist/desktop/`.
-
-| Variable | Values | Purpose |
-| --- | --- | --- |
-| `OPENCODE_CHANNEL` | `dev` (default), `beta`, `latest` (stable; also accepted as `prod` by desktop scripts) | App identity, icons and bundled CLI channel. Build release CLI with `latest`, not `prod`: the CLI service channel name is `latest` (`service.json`, port 28910) |
-| `OPENCODE_VERSION` | e.g. `0.1.0-kiki.1` | Stamped into the app and bundled CLI |
-| `OPENCODE_TARGET` | `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64` | Build target; defaults to host |
-
-To serve the web UI from the built CLI:
-
-```powershell
-packages\cli\dist\cli-<target>\bin\opencode.exe serve --port 4096 --hostname 127.0.0.1
-```
-
-The exact `cli-<target>` directory depends on the build host. If `OPENCODE_SERVER_PASSWORD` is set, open `http://127.0.0.1:4096/?auth_token=<base64(opencode:PASSWORD)>`.
 
 ## Project status
 
