@@ -97,6 +97,17 @@ const Handlers = Runtime.handlers(Commands, {
   },
   pair: () => import("./commands/handlers/pair"),
   reload: () => import("./commands/handlers/reload"),
+  kiki: {
+    status: () => import("./commands/handlers/kiki/status"),
+    on: () => import("./commands/handlers/kiki/on"),
+    off: () => import("./commands/handlers/kiki/off"),
+    global: () => import("./commands/handlers/kiki/global"),
+    model: () => import("./commands/handlers/kiki/model"),
+    profiles: () => import("./commands/handlers/kiki/profiles"),
+    appearance: () => import("./commands/handlers/kiki/appearance"),
+    spoof: () => import("./commands/handlers/kiki/spoof"),
+    jailbreaks: () => import("./commands/handlers/kiki/jailbreaks"),
+  },
   session: {
     list: () => import("./commands/handlers/session/list"),
     delete: () => import("./commands/handlers/session/delete"),

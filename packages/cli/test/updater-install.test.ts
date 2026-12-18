@@ -9,6 +9,10 @@ import { ChildProcessSpawner } from "effect/process"
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { Updater } from "../src/services/updater"
+
+// These tests exercise the upstream updater mechanics that KikiCode keeps behind
+// the opt-in KIKICODE_UPDATE=1 debug gate.
+process.env.KIKICODE_UPDATE = "1"
 import { testEffect } from "../../core/test/lib/effect"
 
 const it = testEffect(NodeServices.layer)
@@ -516,14 +520,14 @@ const winget = (search: Partial<AppProcess.RunResult>) =>
           "Microsoft",
           "WinGet",
           "Packages",
-          "Anomaly.OpenCode_Microsoft.Winget.Source_8wekyb3d8bbwe",
+          "KikiCode.KikiCode_Microsoft.Winget.Source_8wekyb3d8bbwe",
           "opencode.exe",
         ),
       ),
   )
 const wingetArgs = [
   "--id",
-  "Anomaly.OpenCode",
+  "KikiCode.KikiCode",
   "--exact",
   "--source",
   "winget",
@@ -535,7 +539,7 @@ it.live("WinGet installs check, upgrade, and remove the version in the WinGet in
   Effect.gen(function* () {
     const test = yield* winget({
       stdout: Buffer.from(
-        "Name     Id               Version\r\n------------------------------\r\nOpenCode Anomaly.OpenCode 2.0.28\r\n",
+        "Name     Id               Version\r\n------------------------------\r\nOpenCode KikiCode.KikiCode 2.0.28\r\n",
       ),
     })
     expect(yield* test.updater.method()).toBe("winget")
@@ -643,7 +647,7 @@ windows("windows links the curl binary before the installer replaces it", () =>
       false,
       "@opencode/cli",
       undefined,
-      (_root, home) => Effect.succeed(path.join(home, ".opencode", "bin", "opencode.exe")),
+      (_root, home) => Effect.succeed(path.join(home, ".kikicode", "bin", "kikicode.exe")),
     )
     layout.executable = test.executable
     layout.cache = test.global.cache
@@ -670,7 +674,7 @@ unix("curl method detection resolves symlinked home directories", () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const realHome = path.join(root, "real-home")
-          const bin = path.join(realHome, ".opencode", "bin", "opencode")
+          const bin = path.join(realHome, ".kikicode", "bin", "kikicode")
           yield* fs.makeDirectory(path.dirname(bin), { recursive: true })
           yield* fs.symlink(realHome, home)
           return bin

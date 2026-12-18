@@ -49,7 +49,7 @@ const decodeManifestVersion = Schema.decodeUnknownOption(
 )
 
 const installNames: Record<Method, string> = {
-  curl: "The OpenCode installer",
+  curl: "The KikiCode installer",
   npm: "npm",
   pnpm: "pnpm",
   bun: "Bun",
@@ -59,7 +59,16 @@ const installNames: Record<Method, string> = {
   winget: "WinGet",
 }
 
-const wingetPackage = "Anomaly.OpenCode"
+// Private fork: never target (or install) the upstream OpenCode package.
+const wingetPackage = "KikiCode.KikiCode"
+const forkUpdateMessage =
+  "KikiCode is a local fork of OpenCode built locally. Rebuild it from the KikiCode sources instead of updating from OpenCode releases."
+const forkUpdateError = () =>
+  new UpgradeError({
+    title: "KikiCode is not updated from the OpenCode release service",
+    detail: forkUpdateMessage,
+    retry: "Rebuild KikiCode from your local sources.",
+  })
 const wingetArgs = [
   "--id",
   wingetPackage,
@@ -79,7 +88,7 @@ function conciseDetail(input: string) {
     .filter((line) => line.trim().length > 0)
   const tail = lines.slice(-12).join("\n")
   const clipped = tail.length > 2_000
-  const detail = clipped ? `…${tail.slice(-1_999)}` : tail
+  const detail = clipped ? `тАж${tail.slice(-1_999)}` : tail
   if (!detail) return
   if (lines.length <= 12 && !clipped) return detail
   return `${detail}\n\nOutput shortened to the last 12 lines.`
@@ -164,7 +173,7 @@ const make = Effect.gen(function* () {
     executable.includes(`${path.sep}Cellar${path.sep}${name}${path.sep}`),
   )
   // WinGet extracts portable packages into a directory named after the package identifier.
-  const installedWinget = /[\\/]winget[\\/]packages[\\/]anomaly\.opencode_/i.test(executable)
+  const installedWinget = /[\\/]winget[\\/]packages[\\/]kikicode\.kikicode_/i.test(executable)
   // Volta packages (tools/image/packages) and mise's npm backend (installs/npm-<name>) keep their own record of the
   // installed version, so updating the copy in place would leave it stale. npm globals under a Volta or mise Node
   // (tools/image/node, installs/node) are ordinary npm installs.
@@ -229,9 +238,9 @@ const make = Effect.gen(function* () {
 
   const curlPath = path.resolve(
     global.home,
-    ".opencode",
+    ".kikicode",
     "bin",
-    process.platform === "win32" ? "opencode.exe" : "opencode",
+    process.platform === "win32" ? "kikicode.exe" : "kikicode",
   )
   const curlBinary = yield* fs.realPath(curlPath).pipe(Effect.orElseSucceed(() => curlPath))
 
@@ -312,7 +321,13 @@ const make = Effect.gen(function* () {
     }
   }
 
-  const release = Effect.fnUntraced(function* (method?: Method) {
+  // KikiCode is a local fork: it has no release service of its own and must
+  // never fetch/install an upstream OpenCode build over itself. `KIKICODE_UPDATE=1`
+  // re-enables the upstream release lookup for local debugging/tests only.
+  const release = Effect.fnUntraced(function* (
+    method?: Method,
+  ): Effect.fn.Return<{ package: string; version: string }, UpgradeError> {
+    if (process.env.KIKICODE_UPDATE !== "1") return yield* Effect.fail(forkUpdateError())
     const distribution = method === "brew" ? "homebrew" : "npm"
     // Homebrew Core builds its formula on its own schedule, so the tap release does not describe it.
     const core = method === "brew" && installedFormula === "opencode"
@@ -371,7 +386,8 @@ const make = Effect.gen(function* () {
   })
 
   // WinGet moderates every submission, so only its own index knows which release it can install.
-  const wingetVersion = Effect.fnUntraced(function* () {
+  const wingetVersion = Effect.fnUntraced(function* (): Effect.fn.Return<string, UpgradeError> {
+    if (process.env.KIKICODE_UPDATE !== "1") return yield* Effect.fail(forkUpdateError())
     const failure = (detail: string, cause?: unknown) =>
       new UpgradeError(
         {
@@ -605,6 +621,14 @@ const make = Effect.gen(function* () {
   })
 
   const inspect = Effect.fnUntraced(function* () {
+    if (process.env.KIKICODE_UPDATE !== "1") {
+      yield* Effect.logInfo("update check skipped", {
+        reason: "kikicode-fork",
+        version: OPENCODE_VERSION,
+        channel: OPENCODE_CHANNEL,
+      })
+      return undefined
+    }
     if (OPENCODE_LOCAL || ["1", "true"].includes(process.env.OPENCODE_DISABLE_AUTOUPDATE?.toLowerCase() ?? "")) {
       yield* Effect.logInfo("update check skipped", {
         reason: OPENCODE_LOCAL ? "local-install" : "disabled",
@@ -660,6 +684,8 @@ const make = Effect.gen(function* () {
   })
 
   const check = Effect.fn("cli.updater.check")(function* () {
+    if (process.env.KIKICODE_UPDATE !== "1")
+      return { type: "unavailable" as const, message: forkUpdateMessage }
     if (OPENCODE_LOCAL)
       return {
         type: "unavailable" as const,

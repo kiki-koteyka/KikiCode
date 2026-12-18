@@ -1,6 +1,7 @@
 export * as ServerProcess from "./server-process"
 
 import { NodeServices } from "@effect/platform-node"
+import { ensureUpstreamVersionRefresh } from "@opencode/util/kiki-upstream"
 import { Service } from "@opencode/client/effect/service"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
@@ -59,6 +60,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
           ),
         )
   const global = yield* Global.Service
+  ensureUpstreamVersionRefresh()
   // A sandbox may deny $HOME; the service then keeps the cwd it was launched from.
   if (options.mode === "service")
     yield* Effect.try(() => process.chdir(global.home)).pipe(
@@ -201,7 +203,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
                   ? `Managed service port ${port} on ${hostname} is already in use by ${owner ?? "another process"}. ` +
                     PortOwner.remedy(owner)
                   : `Managed service port ${port} on ${hostname} is in a range Windows reserves (${range}). ` +
-                    "Configure another port with `opencode service set port <port>` and start the service again.",
+                    "Configure another port with `kikicode service set port <port>` and start the service again.",
                 { cause: error },
               ),
             )

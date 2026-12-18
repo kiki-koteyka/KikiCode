@@ -11,6 +11,13 @@ export default Runtime.handler(
   Commands.commands.upgrade,
   Effect.fn("cli.upgrade")(
     function* (input) {
+      if (process.env.KIKICODE_UPDATE !== "1") {
+        return yield* Effect.fail(
+          new Error(
+            "KikiCode is a local fork of OpenCode built locally and does not update from the OpenCode release service. Rebuild it from the KikiCode sources instead.",
+          ),
+        )
+      }
       intro("Upgrade")
       const updater = yield* Updater.Service
       const method = Option.getOrUndefined(input.method) ?? (yield* updater.method())
@@ -29,7 +36,7 @@ export default Runtime.handler(
         return
       }
 
-      log.info(`From ${OPENCODE_VERSION} → ${version}`)
+      log.info(`From ${OPENCODE_VERSION} тЖТ ${version}`)
       const progress = spinner()
       progress.start("Upgrading...")
       yield* updater.upgrade(method, target).pipe(

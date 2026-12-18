@@ -70,13 +70,13 @@ const LoginParams = {
   ),
 }
 
-const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "opencode", {
-  description: "OpenCode command line interface",
+const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "kikicode", {
+  description: "KikiCode command line interface",
   params: {
     ...ServerParams,
     ...PermissionParams,
     directory: Argument.String("directory").pipe(
-      Argument.withDescription("Directory to start OpenCode in"),
+      Argument.withDescription("Directory to start KikiCode in"),
       Argument.optional,
     ),
     continue: Flag.Boolean("continue").pipe(
@@ -93,7 +93,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
   },
   commands: [
     Spec.make("upgrade", {
-      description: "Upgrade OpenCode to the latest or a specific version",
+      description: "Upgrade KikiCode to the latest or a specific version",
       aliases: ["update"],
       params: {
         target: Argument.String("target").pipe(
@@ -108,7 +108,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("uninstall", {
-      description: "Uninstall OpenCode, keeping session data, configuration, and state",
+      description: "Uninstall KikiCode, keeping session data, configuration, and state",
       params: {
         dryRun: Flag.Boolean("dry-run").pipe(
           Flag.withDescription("Show what would be removed without removing"),
@@ -418,7 +418,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("run", {
-      description: "Run OpenCode with a message",
+      description: "Run KikiCode with a message",
       globalFlags: ServerFlags,
       params: {
         message: Argument.String("message").pipe(
@@ -607,6 +607,66 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
             wait: Flag.Boolean("wait").pipe(
               Flag.withDescription("Wait until each machine reconnects on the new version"),
               Flag.withDefault(false),
+            ),
+          },
+        }),
+      ],
+    }),
+    Spec.make("kiki", {
+      description: "KikiCode prompt switch (Auto JB) and appearance controls",
+      commands: [
+        Spec.make("status", { description: "Show KikiCode prompt, appearance and version status" }),
+        Spec.make("on", { description: "Turn the KikiCode prompt switch on" }),
+        Spec.make("off", { description: "Turn the KikiCode prompt switch off" }),
+        Spec.make("global", {
+          description: "Select the global prompt profile applied first to every request",
+          params: {
+            profile: Argument.String("profile").pipe(Argument.withDescription("Profile id")),
+          },
+        }),
+        Spec.make("model", {
+          description: "Select the model profile: auto (match by model), none, or a profile id",
+          params: {
+            profile: Argument.String("profile").pipe(Argument.withDescription("auto, none or a profile id")),
+          },
+        }),
+        Spec.make("profiles", { description: "List built-in and user prompt profiles" }),
+        Spec.make("appearance", {
+          description: "Show or change KikiCode colors (background and accent)",
+          params: {
+            preset: Flag.String("preset").pipe(
+              Flag.withDescription("Preset id: default, violet, mint, ocean, rose, amber, midnight"),
+              Flag.optional,
+            ),
+            background: Flag.String("background").pipe(
+              Flag.withDescription("Background color hex (#rrggbb), or none to clear"),
+              Flag.optional,
+            ),
+            accent: Flag.String("accent").pipe(
+              Flag.withDescription("Accent color hex (#rrggbb), or none to clear"),
+              Flag.optional,
+            ),
+            reset: Flag.Boolean("reset").pipe(
+              Flag.withDescription("Reset colors to the active theme defaults"),
+              Flag.withDefault(false),
+            ),
+          },
+        }),
+        Spec.make("spoof", {
+          description: "Show, enable or disable the OpenCode version spoof used for free models",
+          params: {
+            action: Argument.String("action").pipe(
+              Argument.withDescription("on, off or status"),
+              Argument.optional,
+            ),
+          },
+        }),
+        Spec.make("jailbreaks", {
+          description: "Pull or clear GitHub jailbreak prompt profiles",
+          params: {
+            action: Argument.String("action").pipe(
+              Argument.withDescription("sync, clear or status"),
+              Argument.optional,
             ),
           },
         }),

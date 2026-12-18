@@ -73,7 +73,7 @@ const builder =
     : undefined
 
 // Vite silently rewrites text imports of known asset types (.txt) to asset
-// URL strings when the raw-text plugin doesn't intercept them first — the
+// URL strings when the raw-text plugin doesn't intercept them first тАФ the
 // bundle still builds and `--help` still runs, so only content assertions
 // catch it. Guards the models.dev snapshot and the prompt/tool description
 // text that ships inside the bundle.
@@ -88,7 +88,7 @@ async function assertTextImportsInlined(bundlePath: string) {
   for (const { marker, source, forbidden } of markers) {
     const present = bundle.includes(marker)
     if (forbidden ? present : !present)
-      throw new Error(`${bundlePath}: ${source} — text imports are not inlined as content (marker ${marker})`)
+      throw new Error(`${bundlePath}: ${source} тАФ text imports are not inlined as content (marker ${marker})`)
   }
 }
 
@@ -151,7 +151,7 @@ for (const target of targets) {
         name: `@opencode/${name}`,
         version: Script.version,
         license: pkg.license,
-        repository: { type: "git", url: "git+https://github.com/anomalyco/opencode.git" },
+        repository: { type: "git", url: "git+https://github.com/kiki-koteyka/KikiCode.git" },
         os: [target.platform],
         cpu: [target.arch],
       },

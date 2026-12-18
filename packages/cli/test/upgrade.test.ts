@@ -4,6 +4,10 @@ import os from "node:os"
 import path from "node:path"
 import { renderHelp } from "./fixture/help"
 
+// The upgrade command is disabled for the local fork unless this debug gate is
+// set; these tests cover the kept upstream command mechanics.
+process.env.KIKICODE_UPDATE = "1"
+
 describe.concurrent("upgrade command", () => {
   test("is registered in root help and documents its options", async () => {
     const root = await renderHelp(["--help"])
@@ -33,7 +37,7 @@ describe.concurrent("upgrade command", () => {
     const result = await cli(["v0.0.0-beta-target", "--method", "pnpm"])
     expect(result.exitCode).toBe(0)
     expect(result.events).toEqual([{ method: "pnpm", version: "v0.0.0-beta-target" }])
-    expect(result.stdout).toContain("0.0.0-beta-old → 0.0.0-beta-target")
+    expect(result.stdout).toContain("0.0.0-beta-old тЖТ 0.0.0-beta-target")
   })
 
   test("accepts the short method flag and an explicit major upgrade", async () => {
@@ -114,7 +118,7 @@ async function cli(args: string[], env: Record<string, string> = {}, entry = "fi
       .split("\n")
       .filter((line) => line.startsWith("EVENT "))
       .map((line) => JSON.parse(line.slice(6)))
-    expect(await Bun.file(path.join(root, "state", "opencode", "service-local.json")).exists()).toBe(false)
+    expect(await Bun.file(path.join(root, "state", "kikicode", "service-local.json")).exists()).toBe(false)
     return { stdout, stderr, exitCode, events }
   } finally {
     await rm(root, { recursive: true, force: true })
