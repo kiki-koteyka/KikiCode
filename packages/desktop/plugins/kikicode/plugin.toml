@@ -1,0 +1,7 @@
+#:schema ../plugin.schema.json
+id = "kikicode"
+name = "KikiCode"
+version = "1.0.0"
+contract = "1.22"
+description = "KikiCode prompt engine (Auto JB)"
+entry = "init.js"
