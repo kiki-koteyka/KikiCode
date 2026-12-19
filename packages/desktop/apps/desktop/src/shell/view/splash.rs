@@ -38,9 +38,9 @@ const DRAW_STEP_INTERVAL: Duration = Duration::from_millis(16);
 const WORDMARK_VIEW_W: f32 = 234.0;
 const WORDMARK_VIEW_H: f32 = 42.0;
 
-/// KIKICODE wordmark paths in the `234×42` viewBox: the same geometric pixel typeface the web
-/// app uses (24×30 letter cells, 6 unit strokes, 30 unit pitch), matching `features/egg/src/view.rs`
-/// `logo_at`'s integer `78×14` pitch grid so splash and New Session overlap with no sub-pixel shift.
+/// KIKICODE wordmark paths in the `234×42` viewBox, from the README banner
+/// (`kikicode-wordmark-light.svg` / `-dark.svg`), matching `features/egg/src/view.rs` `logo_at`'s
+/// integer `78×14` pitch grid so splash and New Session overlap with no sub-pixel shift.
 const WORDMARK_PATHS: [&str; 8] = [
     "M6 36H0V6H6V36ZM24 12H18V6H24V12ZM24 18H12V12H24V18ZM18 24H6V18H18V24ZM24 30H12V24H24V30ZM24 36H18V30H24V36Z",
     "M54 12H30V6H54V12ZM54 36H30V30H54V36ZM48 36H36V6H48V36Z",

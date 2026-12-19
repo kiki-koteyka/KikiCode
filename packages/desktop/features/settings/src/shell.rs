@@ -33,18 +33,21 @@ pub fn groups(s: &dyn SettingsHost) -> Vec<Vec<Page>> {
     }
     server.extend([Page::Extensions, Page::Projects, Page::Worktrees, Page::Servers]);
     let mut plugins = Vec::new();
+    let mut top = Vec::new();
     let mut last = Vec::new();
     for p in s.plugin_pages() {
         if p.in_about_group {
             last.push(Page::Plugin(p.id));
         } else if p.in_server_group {
             server.push(Page::Plugin(p.id));
+        } else if p.id == "kikicode" || p.id.starts_with("kikicode.") {
+            top.push(Page::Plugin(p.id));
         } else {
             plugins.push(Page::Plugin(p.id));
         }
     }
     last.extend([Page::Experimental, Page::About]);
-    [client, server, plugins, last].into_iter().filter(|group| !group.is_empty()).collect()
+    [top, client, server, plugins, last].into_iter().filter(|group| !group.is_empty()).collect()
 }
 
 /// A page's name in the rail.

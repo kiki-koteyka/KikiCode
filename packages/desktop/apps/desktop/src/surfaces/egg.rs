@@ -115,40 +115,38 @@ mod web {
             let sy = (by + (bh - pitch * 14.0) / 2.0).round();
             let k = (pitch / 3.0) as f32;
             let at = [(sx - bx) as f32, (sy - by) as f32];
-            let (stem, weak) = letter_colors(p);
-            let (stem, weak) = (stem.alpha(stem.a * 0.16), weak.alpha(weak.a * 0.16));
-            let still = logo_at(k, stem, weak).key("wordmark").absolute(at[0], at[1]);
+            let (kiki, code, weak) = letter_colors(p);
+            let (kiki, code, weak) = (kiki.alpha(kiki.a * 0.16), code.alpha(code.a * 0.16), weak.alpha(weak.a * 0.16));
+            let still = logo_at(k, kiki, code, weak).key("wordmark").absolute(at[0], at[1]);
             let boxed =
                 el().key("wordmark-box").w(bw as f32).h(bh as f32).instant_changes().child(still);
             row().key("wordmark-row").w_full().justify_center().child(boxed)
         }
 
-        fn logo_at(k: f32, stem: rune::Color, weak: rune::Color) -> El {
-            const RECTS: [(f32, f32, f32, f32, bool); 40] = [
-                (0., 6., 24., 6., false), (0., 12., 6., 24., false), (18., 12., 6., 24., false), (6., 30., 12., 6., false), (6., 18., 12., 12., true),
-                (30., 6., 24., 6., false), (30., 12., 6., 30., false), (48., 12., 6., 24., false), (36., 30., 12., 6., false), (36., 18., 12., 12., true),
-                (60., 6., 24., 6., false), (60., 12., 6., 24., false), (78., 12., 6., 12., false), (66., 18., 12., 6., false), (66., 30., 18., 6., false), (66., 24., 18., 6., true),
-                (90., 6., 18., 6., false), (90., 12., 6., 24., false), (108., 12., 6., 24., false), (96., 18., 12., 18., true),
-                (120., 6., 24., 6., false), (120., 12., 6., 18., false), (120., 30., 24., 6., false), (126., 18., 18., 12., true),
-                (150., 6., 24., 6., false), (150., 12., 6., 24., false), (168., 12., 6., 24., false), (156., 30., 12., 6., false), (156., 18., 12., 12., true),
-                (180., 6., 18., 6., false), (198., 0., 6., 36., false), (180., 12., 6., 24., false), (186., 30., 12., 6., false), (186., 18., 12., 12., true),
-                (210., 6., 24., 6., false), (210., 12., 6., 24., false), (228., 12., 6., 12., false), (216., 18., 12., 6., false), (216., 30., 18., 6., false), (216., 24., 18., 6., true),
-            ];
+        fn logo_at(k: f32, kiki: rune::Color, code: rune::Color, weak: rune::Color) -> El {
+            const RECTS: [(f32, f32, f32, f32, bool); 48] = [
+    (0., 6., 6., 30., false), (18., 6., 6., 12., false), (30., 6., 24., 6., false), (60., 6., 6., 30., false), (78., 6., 6., 12., false), (90., 6., 24., 6., false), (120., 6., 24., 6., false), (150., 6., 24., 6., false), (180., 6., 18., 6., false), (210., 6., 24., 6., false), (12., 12., 6., 18., false), (36., 12., 12., 24., false), (72., 12., 6., 18., false), (96., 12., 12., 24., false), (120., 12., 6., 24., false), (150., 12., 6., 24., false), (168., 12., 6., 24., false), (180., 12., 6., 24., false), (198., 12., 6., 18., false), (210., 12., 6., 24., false), (228., 12., 6., 12., false), (6., 18., 6., 6., false), (18., 18., 6., 6., true), (30., 18., 6., 12., true), (48., 18., 6., 12., true), (66., 18., 6., 6., false), (78., 18., 6., 6., true), (90., 18., 6., 12., true), (108., 18., 6., 12., true), (126., 18., 18., 12., true), (156., 18., 12., 12., true), (186., 18., 12., 12., true), (216., 18., 12., 6., false), (6., 24., 6., 12., true), (18., 24., 6., 12., false), (66., 24., 6., 12., true), (78., 24., 6., 12., false), (216., 24., 18., 6., true), (12., 30., 6., 6., true), (30., 30., 6., 6., false), (48., 30., 6., 6., false), (72., 30., 6., 6., true), (90., 30., 6., 6., false), (108., 30., 6., 6., false), (126., 30., 18., 6., false), (156., 30., 12., 6., false), (186., 30., 12., 6., false), (216., 30., 18., 6., false),
+];
             let mut logo = el().size(78.0 * 3.0 * k, 14.0 * 3.0 * k).dir(rune::Direction::Ltr);
             for (x, y, w, h, counter) in RECTS {
-                logo = logo.child(
-                    el().absolute(x * k, y * k).size(w * k, h * k).fill(if counter { weak } else { stem }),
-                );
+                let color = if counter {
+                    weak
+                } else if x < 120.0 {
+                    kiki
+                } else {
+                    code
+                };
+                logo = logo.child(el().absolute(x * k, y * k).size(w * k, h * k).fill(color));
             }
             logo
         }
 
-        fn letter_colors(p: &Pal) -> (rune::Color, rune::Color) {
+        fn letter_colors(p: &Pal) -> (rune::Color, rune::Color, rune::Color) {
             let hex = |h: &str| rune::color::hex(h).unwrap_or(rune::Color::BLACK);
             match (p.theme, p.dark) {
-                (0, true) => (hex("#7e7e7e"), hex("#343434")),
-                (0, false) => (hex("#8f8f8f"), hex("#8f8f8f").alpha(0.3)),
-                (_, _) => (p.standard.icon, p.standard.icon.alpha(0.3)),
+                (0, true) => (hex("#7e7e7e"), hex("#7e7e7e"), hex("#343434")),
+                (0, false) => (hex("#8f8f8f"), hex("#8f8f8f"), hex("#dbdbdb")),
+                (_, _) => (p.standard.icon, p.standard.icon, p.v1_icon_weak),
             }
         }
     }

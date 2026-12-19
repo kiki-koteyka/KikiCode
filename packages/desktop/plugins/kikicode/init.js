@@ -26,10 +26,13 @@ module.exports = plugin.defineWindow((ctx) => {
     const Theme = ctx.GetService("Theme");
     const Toast = ctx.GetService("Toast");
     const Dialog = ctx.GetService("Dialog");
+    const Layout = ctx.GetService("Layout");
+    const Popover = ctx.GetService("Popover");
     const changed = ctx.CreateSignal();
 
     let disposed = false;
     const loaded = { prompt: false, appearance: false, upstream: false, jailbreaks: false, agents: false, migrate: false };
+    let loadAttempts = 0;
 
     // ---------- prompt state ----------
     let prompt = {
@@ -43,6 +46,7 @@ module.exports = plugin.defineWindow((ctx) => {
         busy: false,
         error: null,
     };
+    let promptSeq = 0;
 
     // ---------- appearance state ----------
     let appearance = {
@@ -110,6 +114,7 @@ module.exports = plugin.defineWindow((ctx) => {
         error: null,
         result: null,
     };
+    const migrateExpanded = new Set();
 
     function fire() { changed.Fire(); }
 
@@ -132,42 +137,63 @@ module.exports = plugin.defineWindow((ctx) => {
         return json;
     }
 
+    function applyPrompt(body) {
+        const profiles = Array.isArray(body.profiles)
+            ? body.profiles.map((item) => ({ id: String(item.id || ""), name: String(item.name || item.id || "") }))
+            : prompt.profiles;
+        loaded.prompt = true;
+        updatePrompt({
+            status: "ready",
+            enabled: body.enabled === true,
+            global: String(body.global || "kiki-spec"),
+            model: String(body.model || "auto"),
+            profiles,
+            resolved: String(body.resolved || ""),
+            length: typeof body.text === "string" ? body.text.length : prompt.length,
+            busy: false,
+            error: null,
+        });
+    }
+
     async function loadPrompt() {
+        const seq = ++promptSeq;
         try {
             const body = await request("GET", "/_kiki/prompt", null);
-            const profiles = Array.isArray(body.profiles)
-                ? body.profiles.map((item) => ({ id: String(item.id || ""), name: String(item.name || item.id || "") }))
-                : [];
-            loaded.prompt = true;
-            updatePrompt({
-                status: "ready",
-                enabled: body.enabled === true,
-                global: String(body.global || "kiki-spec"),
-                model: String(body.model || "auto"),
-                profiles,
-                resolved: String(body.resolved || ""),
-                length: typeof body.text === "string" ? body.text.length : 0,
-                busy: false,
-                error: null,
-            });
+            if (disposed || seq !== promptSeq) return;
+            applyPrompt(body);
         } catch (error) {
-            if (disposed) return;
+            if (disposed || seq !== promptSeq) return;
             updatePrompt({ status: loaded.prompt ? prompt.status : "error", busy: false, error: errorText(error) });
         }
     }
 
     async function patchPrompt(value) {
-        if (prompt.busy) return;
-        updatePrompt({ busy: true });
+        if (prompt.status !== "ready") return;
+        const seq = ++promptSeq;
+        const previous = { enabled: prompt.enabled, global: prompt.global, model: prompt.model };
+        const optimistic = { busy: true };
+        if (value.enabled !== undefined) optimistic.enabled = value.enabled === true;
+        if (value.global !== undefined) optimistic.global = value.global;
+        if (value.model !== undefined) optimistic.model = value.model;
+        updatePrompt(optimistic);
         try {
-            await request("POST", "/_kiki/prompt", value);
-            updatePrompt({ busy: false });
-            await loadPrompt();
+            const body = await request("POST", "/_kiki/prompt", value);
+            if (disposed || seq !== promptSeq) return;
+            if (body && typeof body === "object" && ("enabled" in body || "resolved" in body)) {
+                applyPrompt(body);
+            } else {
+                await loadPrompt();
+            }
         } catch (error) {
-            if (disposed) return;
-            updatePrompt({ busy: false, error: errorText(error) });
+            if (disposed || seq !== promptSeq) return;
+            updatePrompt(Object.assign({}, previous, { busy: false, error: errorText(error) }));
             Toast.Show({ title: "KikiCode", description: errorText(error), variant: "error" });
         }
+    }
+
+    function toggleAutoJB(checked) {
+        if (prompt.status === "ready") patchPrompt({ enabled: checked === true });
+        else task.spawn(loadPrompt);
     }
 
     async function loadAppearance() {
@@ -340,6 +366,7 @@ module.exports = plugin.defineWindow((ctx) => {
         modelEditor = ctx.CreateEditor("");
         stepsEditor = ctx.CreateEditor("");
         promptEditor = ctx.CreateEditor("");
+        Dialog.Open("agent-editor");
         fire();
     }
 
@@ -372,6 +399,7 @@ module.exports = plugin.defineWindow((ctx) => {
         modelEditor = ctx.CreateEditor(a.model || "");
         stepsEditor = ctx.CreateEditor(a.steps ? String(a.steps) : "");
         promptEditor = ctx.CreateEditor(a.prompt || "");
+        Dialog.Open("agent-editor");
         fire();
     }
 
@@ -405,6 +433,7 @@ module.exports = plugin.defineWindow((ctx) => {
         try {
             await request("POST", "/_kiki/agents", body);
             agentForm = null;
+            Dialog.Close();
             await loadAgents();
             Toast.Show({ title: "Agent", description: "Saved", variant: "success" });
         } catch (error) {
@@ -486,8 +515,8 @@ module.exports = plugin.defineWindow((ctx) => {
         updateMigrate({ busy: true });
         try {
             const body = await request("POST", "/_kiki/migrate", { categories: selectedCats, items });
-            updateMigrate({ busy: false, result: body });
             await loadMigrate();
+            updateMigrate({ busy: false, error: null, result: body });
             Toast.Show({ title: "Migrate", description: `Copied ${body.copied} items (${fmtBytes(body.bytes)})`, variant: "success" });
         } catch (error) {
             if (disposed) return;
@@ -497,7 +526,19 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     async function loadAll() {
+        if (disposed) return;
+        if (!Server.IsLive()) {
+            if (loadAttempts < 30) {
+                loadAttempts++;
+                task.delay(2, () => { if (!disposed && !loaded.prompt) task.spawn(loadAll); });
+            }
+            return;
+        }
         await Promise.all([loadPrompt(), loadAppearance(), loadUpstream(), loadJailbreaks(), loadAgents(), loadMigrate()]);
+        if (!loaded.prompt && !disposed && loadAttempts < 30) {
+            loadAttempts++;
+            task.delay(3, () => { if (!disposed && !loaded.prompt) task.spawn(loadAll); });
+        }
     }
 
     // ---------- helpers for options ----------
@@ -533,6 +574,17 @@ module.exports = plugin.defineWindow((ctx) => {
     function pageKey() {
         return [promptKey(), appearanceKey(), upstreamKey(), jailbreaksKey(), agentsKey(), migrateKey()].join("||");
     }
+    function agentDialogKey() {
+        const editors = [idEditor, descEditor, modelEditor, stepsEditor, promptEditor].map((e) => (e ? e.Version() : 0)).join(",");
+        const f = agentForm;
+        return [agentsKey(), editors, f ? `${f.isNew}:${f.id}:${f.mode}:${JSON.stringify(f.permissions)}:${f.hidden}:${f.disabled}` : "none"].join("|");
+    }
+    function migrateDialogKey() {
+        return [migrateKey(), [...migrateExpanded].sort().join(",")].join("|");
+    }
+    function jailbreaksDialogKey() {
+        return [jailbreaksKey(), jailbreaks.busy].join("|");
+    }
 
     // ---------- render helpers ----------
     function renderPromptSection(v) {
@@ -543,23 +595,16 @@ module.exports = plugin.defineWindow((ctx) => {
             return rows;
         }
         rows.push(ui.settingsRow({ id: "kikicode-auto-jb", title: "Auto JB", description: prompt.status === "loading" ? "Loading prompt engine…" : "Inject the KikiCode prompt into every request." },
-            ui.switch({ key: "kikicode-auto-jb-switch", label: "Auto JB", checked: prompt.enabled, disabled: prompt.status !== "ready" || prompt.busy,
-                onChange: (e) => patchPrompt({ enabled: e.checked === true }) })));
+            ui.switch({ key: "kikicode-auto-jb-switch", label: "Auto JB", checked: prompt.enabled, disabled: prompt.status !== "ready",
+                onChange: (e) => toggleAutoJB(e != null && e.checked === true) })));
         rows.push(ui.settingsRow({ id: "kikicode-global-profile", title: "Global profile", description: "Always applied first in every request." },
-            ui.select({ key: "kikicode-global-select", w: 240, value: prompt.global, options: profileOptions(), disabled: prompt.status !== "ready" || prompt.busy,
+            ui.select({ key: "kikicode-global-select", w: 240, value: prompt.global, options: profileOptions(), disabled: prompt.status !== "ready",
                 onChange: (e) => { if (e.value !== prompt.global) patchPrompt({ global: e.value }); } })));
         rows.push(ui.settingsRow({ id: "kikicode-model-profile", title: "Model profile", description: prompt.model === "auto" ? "Matched automatically from provider and model." : prompt.model === "none" ? "No model profile added." : "Applied manually regardless of model." },
-            ui.select({ key: "kikicode-model-select", w: 240, value: prompt.model, options: modelOptions(), disabled: prompt.status !== "ready" || prompt.busy,
+            ui.select({ key: "kikicode-model-select", w: 240, value: prompt.model, options: modelOptions(), disabled: prompt.status !== "ready",
                 onChange: (e) => { if (e.value !== prompt.model) patchPrompt({ model: e.value }); } })));
         rows.push(ui.settingsRow({ id: "kikicode-resolved", title: "Resolved", description: `${prompt.resolved || "—"} · ${prompt.length} chars` },
             ui.text(`${prompt.profiles.length} profiles`, { size: 12, color: "text-weak" })));
-        // jailbreak profile quick-set
-        const jbProfiles = jailbreakProfileOptions();
-        if (jbProfiles.length > 0) {
-            rows.push(ui.settingsRow({ id: "kikicode-jb-profile", title: "Jailbreak profile", description: "Set a jailbreak as the model profile." },
-                ui.select({ key: "kikicode-jb-profile-select", w: 240, value: "", placeholder: "Select…", options: jbProfiles, disabled: prompt.status !== "ready" || prompt.busy,
-                    onChange: (e) => { if (e.value) patchPrompt({ model: e.value }); } })));
-        }
         return rows;
     }
 
@@ -595,7 +640,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const accVal = accentEditor ? accentEditor.Text() : appearance.accent;
         rows.push(ui.settingsRow({ id: "kikicode-appearance-accent", title: "Accent", description: `Current: ${appearance.accent || "(theme default)"}` },
             ui.row({ gap: 8, align: "center" }, [
-                ui.field({ key: "kikicode-accent-field", w: 160, editor: accentEditor || ctx.CreateEditor(appearance.accent), placeholder: "#rrggbb" }),
+                ui.field({ key: "kikicode-accent-field", w: 160, editor: accentEditor, placeholder: "#rrggbb" }),
                 ui.button({ key: "kikicode-accent-save", text: "Save", variant: "neutral", size: "small", disabled: appearance.busy,
                     onPress: () => {
                         const val = accentEditor ? accentEditor.Text() : "";
@@ -628,75 +673,40 @@ module.exports = plugin.defineWindow((ctx) => {
     function renderJailbreaksSection(v) {
         const rows = [];
         if (jailbreaks.status === "error") {
-            rows.push(ui.settingsRow({ id: "kikicode-jailbreaks-sync", title: "Jailbreaks", description: `Error: ${jailbreaks.error || "unknown"}` },
-                ui.button({ key: "kikicode-jb-retry", text: "Retry", variant: "neutral", onPress: () => { updateJailbreaks({ status: "loading", error: null }); task.spawn(loadJailbreaks); } })));
+            rows.push(ui.settingsRow({ id: "kikicode-jailbreaks-sync", title: "Jailbreaks from GitHub", description: `Could not load jailbreaks: ${jailbreaks.error || "unknown"}` },
+                ui.row({ gap: 8 }, [
+                    ui.button({ key: "kikicode-jb-retry", text: "Retry", variant: "neutral", size: "small", onPress: () => { updateJailbreaks({ status: "loading", error: null }); task.spawn(loadJailbreaks); } }),
+                    ui.button({ key: "kikicode-jb-open", text: "Manage", variant: "neutral", size: "small", onPress: () => Dialog.Open("jailbreaks") }),
+                ])));
             return rows;
         }
-        rows.push(ui.settingsRow({ id: "kikicode-jailbreaks-sync", title: "Jailbreaks", description: `${jailbreaks.installed} installed${jailbreaks.syncedAt ? " · synced " + jailbreaks.syncedAt : ""}` },
+        rows.push(ui.settingsRow({ id: "kikicode-jailbreaks-sync", title: "Jailbreaks from GitHub", description: `${jailbreaks.installed} installed${jailbreaks.syncedAt ? " · synced " + jailbreaks.syncedAt : ""}` },
             ui.row({ gap: 8 }, [
                 ui.button({ key: "kikicode-jb-sync", text: jailbreaks.busy ? "Syncing…" : "Sync", variant: "primary", size: "small", disabled: jailbreaks.busy, onPress: syncJailbreaks }),
-                ui.button({ key: "kikicode-jb-clear", text: "Clear", variant: "danger", size: "small", disabled: jailbreaks.busy || jailbreaks.installed === 0, onPress: clearJailbreaks }),
+                ui.button({ key: "kikicode-jb-open", text: "Manage", variant: "neutral", size: "small", onPress: () => Dialog.Open("jailbreaks") }),
             ])));
-        // list first ~30 files
-        const files = (jailbreaks.files || []).slice(0, 30);
-        if (files.length > 0) {
-            rows.push(ui.settingsRow({ id: "kikicode-jailbreaks-list", title: "Installed profiles", description: files.length + " of " + jailbreaks.files.length },
-                ui.col({ gap: 2 }, files.map((f, i) => ui.text(f, { key: `jb-file-${i}`, size: 11, color: "text-weak", mono: true })))));
-        }
         return rows;
     }
 
     function renderAgentsSection(v) {
         const rows = [];
         if (agentsState.status === "error") {
-            rows.push(ui.settingsRow({ id: "kikicode-agents-list", title: "Agents", description: `Error: ${agentsState.error || "unknown"}` },
-                ui.button({ key: "kikicode-agents-retry", text: "Retry", variant: "neutral", onPress: () => { updateAgents({ status: "loading", error: null }); task.spawn(loadAgents); } })));
+            rows.push(ui.settingsRow({ id: "kikicode-agents-list", title: "Agents & subagents", description: `Could not load agents: ${agentsState.error || "unknown"}` },
+                ui.button({ key: "kikicode-agents-retry", text: "Retry", variant: "neutral", size: "small", onPress: () => { updateAgents({ status: "loading", error: null }); task.spawn(loadAgents); } })));
             return rows;
         }
-        rows.push(ui.settingsRow({ id: "kikicode-agent-new", title: "Agents & subagents", description: `${agentsState.agents.length} agents` },
+        rows.push(ui.settingsRow({ id: "kikicode-agent-new", title: "Agents & subagents", description: `${agentsState.agents.length} agents · custom agents are markdown files in ~/.config/kikicode/agents` },
             ui.button({ key: "kikicode-agent-new-btn", text: "New agent", variant: "primary", size: "small", disabled: agentsState.busy, onPress: openNewAgent })));
 
-        // agent rows
         for (const a of agentsState.agents) {
             const badges = [a.builtin ? "builtin" : "custom", a.overridden ? "override" : "", a.disabled ? "disabled" : ""].filter(Boolean).join(" · ");
             rows.push(ui.settingsRow({ id: `kikicode-agent-${a.id}`, title: `${a.name || a.id} (${a.mode})`, description: `${badges}${a.description ? " — " + a.description : ""}` },
-                ui.row({ gap: 6 }, [
-                    a.builtin ? ui.switch({ key: `agent-enabled-${a.id}`, checked: !a.disabled, disabled: agentsState.busy,
+                ui.row({ gap: 6, align: "center" }, [
+                    a.builtin ? ui.switch({ key: `agent-enabled-${a.id}`, label: a.name || a.id, checked: !a.disabled, disabled: agentsState.busy,
                         onChange: (e) => toggleBuiltin(a.id, e.checked === true) }) : null,
                     !a.builtin ? ui.button({ key: `agent-edit-${a.id}`, text: "Edit", variant: "neutral", size: "small", disabled: agentsState.busy, onPress: () => openEditAgent(a) }) : null,
                     !a.builtin ? ui.button({ key: `agent-remove-${a.id}`, text: "Remove", variant: "danger", size: "small", disabled: agentsState.busy, onPress: () => removeAgent(a.id) }) : null,
                 ].filter(Boolean))));
-        }
-
-        // agent form
-        if (agentForm) {
-            const permRows = PERM_ACTIONS.map((action) => {
-                return ui.row({ key: `perm-row-${action}`, gap: 8, align: "center" }, [
-                    ui.text(action, { size: 12, w: 150 }),
-                    ui.select({ key: `perm-sel-${action}`, w: 140, value: agentForm.permissions[action] || "",
-                        options: PERM_EFFECTS.map((e) => ({ value: e, label: e === "" ? "inherit" : e })),
-                        onChange: (e) => { agentForm.permissions[action] = e.value === "" ? undefined : e.value; fire(); } }),
-                ]);
-            });
-            rows.push(ui.settingsRow({ id: "kikicode-agent-form", title: agentForm.isNew ? "New agent" : `Edit ${agentForm.id}` , description: "Custom agent definition" },
-                ui.col({ gap: 8, w: "full" }, [
-                    ui.row({ gap: 8 }, [
-                        ui.field({ key: "agent-id-field", w: 200, editor: idEditor, placeholder: "id", disabled: !agentForm.isNew }),
-                        ui.select({ key: "agent-mode-select", w: 140, value: agentForm.mode, options: [{ value: "subagent", label: "subagent" }, { value: "primary", label: "primary" }, { value: "all", label: "all" }],
-                            onChange: (e) => { agentForm.mode = e.value; fire(); } }),
-                    ]),
-                    ui.field({ key: "agent-desc-field", w: "full", editor: descEditor, placeholder: "description" }),
-                    ui.field({ key: "agent-model-field", w: "full", editor: modelEditor, placeholder: "model (provider/model)" }),
-                    ui.field({ key: "agent-steps-field", w: 120, editor: stepsEditor, placeholder: "steps" }),
-                    ui.text("Permissions", { size: 12, weight: "semibold" }),
-                    ui.col({ gap: 4 }, permRows),
-                    ui.text("Prompt", { size: 12, weight: "semibold" }),
-                    ui.field({ key: "agent-prompt-field", w: "full", editor: promptEditor, multiline: true, placeholder: "prompt" }),
-                    ui.row({ gap: 8 }, [
-                        ui.button({ key: "agent-save-btn", text: "Save", variant: "primary", size: "small", disabled: agentsState.busy, onPress: saveAgent }),
-                        ui.button({ key: "agent-cancel-btn", text: "Cancel", variant: "neutral", size: "small", onPress: closeAgentForm }),
-                    ]),
-                ])));
         }
         return rows;
     }
@@ -704,43 +714,353 @@ module.exports = plugin.defineWindow((ctx) => {
     function renderMigrateSection(v) {
         const rows = [];
         if (migrate.status === "error") {
-            rows.push(ui.settingsRow({ id: "kikicode-migrate-transfer", title: "Migrate data", description: `Error: ${migrate.error || "unknown"}` },
-                ui.button({ key: "kikicode-migrate-retry", text: "Retry", variant: "neutral", onPress: () => { updateMigrate({ status: "loading", error: null }); task.spawn(loadMigrate); } })));
+            rows.push(ui.settingsRow({ id: "kikicode-migrate-transfer", title: "Migrate from OpenCode", description: `Could not load migration plan: ${migrate.error || "unknown"}` },
+                ui.row({ gap: 8 }, [
+                    ui.button({ key: "kikicode-migrate-retry", text: "Retry", variant: "neutral", size: "small", onPress: () => { updateMigrate({ status: "loading", error: null }); task.spawn(loadMigrate); } }),
+                    ui.button({ key: "kikicode-migrate-open", text: "Migrate data…", variant: "primary", size: "small", onPress: openMigrateDialog }),
+                ])));
             return rows;
         }
         const src = migrate.source || {};
         const tgt = migrate.target || {};
-        rows.push(ui.settingsRow({ id: "kikicode-migrate-paths", title: "Migrate from OpenCode", description: `Source: ${src.config || "?"} → Target: ${tgt.config || "?"}` },
-            ui.text("", { size: 12 })));
-        for (const cat of migrate.categories) {
-            const selected = migrate.selectedCategories.has(cat.id);
-            const itemCount = Array.isArray(cat.items) ? cat.items.length : 0;
-            const selectedItemsCount = migrate.selectedItems[cat.id] ? migrate.selectedItems[cat.id].size : 0;
-            rows.push(ui.settingsRow({ id: `kikicode-migrate-${cat.id}`, title: cat.id, description: `${cat.available ? "available" : "not available"} · ${cat.files} files · ${fmtBytes(cat.bytes)}${itemCount ? " · " + selectedItemsCount + "/" + itemCount + " items" : ""}` },
-                ui.switch({ key: `migrate-cat-${cat.id}`, checked: selected, disabled: !cat.available || migrate.busy,
-                    onChange: (e) => {
-                        const next = new Set(migrate.selectedCategories);
-                        if (e.checked) next.add(cat.id); else next.delete(cat.id);
-                        updateMigrate({ selectedCategories: next });
-                    } })));
-        }
-        rows.push(ui.settingsRow({ id: "kikicode-migrate-transfer", title: "Transfer", description: migrate.result ? `Copied ${migrate.result.copied}, overwritten ${migrate.result.overwritten}, ${fmtBytes(migrate.result.bytes)}` : "Copy selected categories into KikiCode." },
-            ui.button({ key: "kikicode-migrate-run", text: migrate.busy ? "Transferring…" : "Transfer", variant: "primary", size: "small", disabled: migrate.busy || migrate.selectedCategories.size === 0, onPress: runMigrate })));
+        rows.push(ui.settingsRow({ id: "kikicode-migrate-transfer", title: "Migrate from OpenCode", description: `Read-only import from OpenCode: settings, credentials, sessions, agents, extensions, models and prompts. Source: ${src.config || "?"} → Target: ${tgt.config || "?"}` },
+            ui.button({ key: "kikicode-migrate-open", text: "Migrate data…", variant: "primary", size: "small", onPress: openMigrateDialog })));
         return rows;
+    }
+
+    function openMigrateDialog() {
+        updateMigrate({ status: "loading", error: null, result: null });
+        migrateExpanded.clear();
+        Dialog.Open("migrate");
+        task.spawn(loadMigrate);
     }
 
     function renderPage(v, props) {
         return v.Memo("kikicode-page", pageKey(), () => {
             const sections = [];
-            sections.push(ui.settingsList({ key: "kikicode-prompt-list", title: "Prompt engine" }, renderPromptSection(v)));
             sections.push(ui.settingsList({ key: "kikicode-appearance-list", title: "Appearance" }, renderAppearanceSection(v)));
-            sections.push(ui.settingsList({ key: "kikicode-upstream-list", title: "Upstream version spoof" }, renderUpstreamSection(v)));
-            sections.push(ui.settingsList({ key: "kikicode-jailbreaks-list2", title: "Jailbreaks" }, renderJailbreaksSection(v)));
+            sections.push(ui.col({ key: "kikicode-prompt-section", w: "full", gap: 16 }, [
+                ui.settingsList({ key: "kikicode-prompt-list", title: "Prompt engine" }, renderPromptSection(v)),
+                ui.settingsList({ key: "kikicode-jailbreaks-list", title: "Jailbreaks" }, renderJailbreaksSection(v)),
+            ]));
+            sections.push(ui.settingsList({ key: "kikicode-upstream-list", title: "Version spoof" }, renderUpstreamSection(v)));
             sections.push(ui.settingsList({ key: "kikicode-agents-list2", title: "Agents & subagents" }, renderAgentsSection(v)));
             sections.push(ui.settingsList({ key: "kikicode-migrate-list", title: "Migrate data" }, renderMigrateSection(v)));
-            return ui.col({ key: "kikicode-page-col", w: "full", gap: 12 }, sections);
+            return ui.col({ key: "kikicode-page-col", w: "full", gap: 32 }, sections);
         });
     }
+
+    // ---------- dialogs ----------
+    function renderAgentDialog(v) {
+        const f = agentForm;
+        if (!f) return null;
+        const permRows = PERM_ACTIONS.map((action) =>
+            ui.row({ key: `agent-perm-row-${action}`, w: "full", gap: 12, align: "center" }, [
+                ui.text(action, { key: `agent-perm-label-${action}`, size: 12, color: "text-weak", grow: 1 }),
+                ui.select({
+                    key: `agent-perm-${action}`,
+                    w: 160,
+                    value: f.permissions[action] || "",
+                    options: PERM_EFFECTS.map((e) => ({ value: e, label: e === "" ? "inherit" : e })),
+                    onChange: (e) => { f.permissions[action] = e.value === "" ? undefined : e.value; fire(); },
+                }),
+            ])
+        );
+        return ui.col({ key: "kikicode-agent-dialog", w: "full", h: "full", minH: 0, fill: "bg-base" }, [
+            ui.dialogHeader({
+                key: "agent-dialog-header",
+                title: f.isNew ? "New agent" : `Edit ${f.id}`,
+                description: f.isNew ? "Create a custom agent in ~/.config/kikicode/agents/<id>.md." : "Custom agent definition",
+                wrapTitle: false,
+            }),
+            ui.col({ key: "agent-dialog-body", w: "full", grow: 1, minH: 0, scrollY: true, px: 20, pt: 4, pb: 16, gap: 14 }, [
+            ui.col({ key: "agent-id-wrap", gap: 6 }, [
+                ui.text("ID", { key: "agent-id-label", size: 12, color: "text-weak" }),
+                ui.field({ key: "agent-id-field", w: "full", editor: idEditor, placeholder: "my-agent", disabled: !f.isNew }),
+            ]),
+            ui.col({ key: "agent-desc-wrap", gap: 6 }, [
+                ui.text("Description", { key: "agent-desc-label", size: 12, color: "text-weak" }),
+                ui.field({ key: "agent-desc-field", w: "full", editor: descEditor, placeholder: "What this agent does" }),
+            ]),
+            ui.row({ key: "agent-mode-row", w: "full", gap: 12, align: "end" }, [
+                ui.col({ key: "agent-mode-wrap", gap: 6, grow: 1 }, [
+                    ui.text("Mode", { key: "agent-mode-label", size: 12, color: "text-weak" }),
+                    ui.select({
+                        key: "agent-mode-select",
+                        w: "full",
+                        value: f.mode,
+                        options: [{ value: "subagent", label: "subagent" }, { value: "primary", label: "primary" }, { value: "all", label: "all" }],
+                        onChange: (e) => { f.mode = e.value; fire(); },
+                    }),
+                ]),
+                ui.col({ key: "agent-steps-wrap", gap: 6, w: 140 }, [
+                    ui.text("Steps", { key: "agent-steps-label", size: 12, color: "text-weak" }),
+                    ui.field({ key: "agent-steps-field", w: "full", editor: stepsEditor, placeholder: "optional" }),
+                ]),
+            ]),
+            ui.col({ key: "agent-model-wrap", gap: 6 }, [
+                ui.text("Model", { key: "agent-model-label", size: 12, color: "text-weak" }),
+                ui.field({ key: "agent-model-field", w: "full", editor: modelEditor, placeholder: "provider/model (optional)" }),
+            ]),
+            ui.col({ key: "agent-perms-wrap", w: "full", gap: 6 }, [
+                ui.text("Permissions", { key: "agent-perms-label", size: 13, weight: 600 }),
+                ui.col({ key: "agent-perms-list", w: "full", gap: 6 }, permRows),
+            ]),
+            ui.col({ key: "agent-prompt-wrap", gap: 6 }, [
+                ui.text("Prompt", { key: "agent-prompt-label", size: 13, weight: 600 }),
+                ui.field({ key: "agent-prompt-field", w: "full", editor: promptEditor, multiline: true, placeholder: "System prompt" }),
+            ]),
+            ]),
+            ui.row({ key: "agent-dialog-footer", w: "full", shrink: false, gap: 8, justify: "end", align: "center", px: 20, py: 12 }, [
+                ui.button({ key: "agent-cancel-btn", text: "Cancel", variant: "neutral", onPress: () => Dialog.Close() }),
+                ui.button({ key: "agent-save-btn", text: agentsState.busy ? "Saving…" : "Save", variant: "primary", disabled: agentsState.busy, onPress: saveAgent }),
+            ]),
+        ]);
+    }
+
+    function renderMigrateDialog(v) {
+        const rows = [];
+        const src = migrate.source || {};
+        const tgt = migrate.target || {};
+        rows.push(ui.text(`Source: ${src.config || "?"} → Target: ${tgt.config || "?"}`, { key: "mig-dialog-paths", size: 11, color: "text-weak" }));
+
+        if (migrate.status === "loading") {
+            rows.push(ui.text("Loading migration plan…", { key: "mig-dialog-loading", size: 12, color: "text-weak" }));
+        } else if (migrate.status === "error") {
+            rows.push(ui.row({ key: "mig-dialog-error-row", w: "full", gap: 8, align: "center" }, [
+                ui.text(`Could not load migration plan: ${migrate.error || "unknown"}`, { key: "mig-dialog-error", size: 12, color: "text-weak", grow: 1 }),
+                ui.button({ key: "mig-retry", text: "Retry", variant: "neutral", size: "small", onPress: () => { updateMigrate({ status: "loading", error: null }); task.spawn(loadMigrate); } }),
+            ]));
+        } else {
+            const cats = migrate.categories || [];
+            if (cats.length === 0) {
+                rows.push(ui.text("Nothing found to migrate.", { key: "mig-dialog-empty", size: 12, color: "text-weak" }));
+            }
+            for (const cat of cats) {
+                const selected = migrate.selectedCategories.has(cat.id);
+                const items = Array.isArray(cat.items) ? cat.items : [];
+                const chosen = migrate.selectedItems[cat.id] ? migrate.selectedItems[cat.id].size : 0;
+                const expanded = migrateExpanded.has(cat.id);
+                const summary = `${cat.available ? (items.length ? `${chosen}/${items.length} items` : "available") : "not available"} · ${cat.files} files · ${fmtBytes(cat.bytes)}`;
+                const controls = [];
+                if (items.length > 0) {
+                    controls.push(ui.button({
+                        key: `mig-expand-${cat.id}`,
+                        text: expanded ? "Hide items" : "Choose items",
+                        variant: "ghost",
+                        size: "small",
+                        onPress: () => { if (expanded) migrateExpanded.delete(cat.id); else migrateExpanded.add(cat.id); fire(); },
+                    }));
+                }
+                controls.push(ui.switch({
+                    key: `mig-switch-${cat.id}`,
+                    label: cat.id,
+                    checked: selected,
+                    disabled: !cat.available || migrate.busy,
+                    onChange: (e) => {
+                        const next = new Set(migrate.selectedCategories);
+                        if (e.checked) next.add(cat.id); else next.delete(cat.id);
+                        updateMigrate({ selectedCategories: next });
+                    },
+                }));
+                const catRows = [ui.settingsRow({ id: `kikicode-migrate-${cat.id}`, title: cat.id, description: summary }, ui.row({ key: `mig-controls-${cat.id}`, gap: 8, align: "center" }, controls))];
+                if (expanded && items.length > 0) {
+                    const setItems = (nextSet) => {
+                        migrate.selectedItems[cat.id] = nextSet;
+                        updateMigrate({ selectedItems: Object.assign({}, migrate.selectedItems) });
+                    };
+                    const itemRows = items.map((item) =>
+                        ui.row({ key: `mig-item-${cat.id}-${item.id}`, w: "full", h: 28, align: "center" }, [
+                            ui.checkbox({
+                                key: `mig-check-${cat.id}-${item.id}`,
+                                text: `${String(item.label || item.id)}${item.detail ? " — " + item.detail : ""}`,
+                                checked: (migrate.selectedItems[cat.id] || new Set()).has(item.id),
+                                surface: "base",
+                                disabled: migrate.busy || !cat.available,
+                                onChange: (e) => {
+                                    const next = new Set(migrate.selectedItems[cat.id] || []);
+                                    if (e != null && e.checked === true) next.add(item.id); else next.delete(item.id);
+                                    setItems(next);
+                                },
+                            }),
+                        ])
+                    );
+                    catRows.push(ui.col({ key: `mig-items-${cat.id}`, w: "full", gap: 4, pl: 16, pt: 4 }, [
+                        ui.row({ key: `mig-items-actions-${cat.id}`, w: "full", gap: 6, align: "center" }, [
+                            ui.button({
+                                key: `mig-all-${cat.id}`,
+                                text: "Select all",
+                                variant: "ghost",
+                                size: "small",
+                                disabled: migrate.busy || !cat.available,
+                                onPress: () => {
+                                    setItems(new Set(items.map((i) => i.id)));
+                                    const nextCats = new Set(migrate.selectedCategories);
+                                    nextCats.add(cat.id);
+                                    updateMigrate({ selectedCategories: nextCats });
+                                },
+                            }),
+                            ui.button({
+                                key: `mig-none-${cat.id}`,
+                                text: "None",
+                                variant: "ghost",
+                                size: "small",
+                                disabled: migrate.busy || !cat.available,
+                                onPress: () => setItems(new Set()),
+                            }),
+                        ]),
+                        ui.col({ key: `mig-item-list-${cat.id}`, w: "full", gap: 2 }, itemRows),
+                    ]));
+                }
+                rows.push(ui.col({ key: `mig-cat-${cat.id}`, w: "full", gap: 4 }, catRows));
+            }
+        }
+
+        const footer = [ui.button({ key: "mig-cancel", text: "Close", variant: "neutral", onPress: () => Dialog.Close() })];
+        if (migrate.result) {
+            const res = migrate.result;
+            footer.unshift(ui.text(`Copied ${res.copied}, overwritten ${res.overwritten}, ${fmtBytes(res.bytes)}${res.backup ? " · backup: " + res.backup : ""}`, { key: "mig-result", size: 11, color: "text-weak", grow: 1 }));
+        } else {
+            footer.unshift(ui.text(`${migrate.selectedCategories.size} categories selected`, { key: "mig-selected-count", size: 11, color: "text-weak", grow: 1 }));
+        }
+        footer.push(ui.button({
+            key: "mig-run",
+            text: migrate.busy ? "Transferring…" : "Transfer",
+            variant: "primary",
+            disabled: migrate.busy || migrate.status !== "ready" || migrate.selectedCategories.size === 0,
+            onPress: runMigrate,
+        }));
+        return ui.col({ key: "kikicode-migrate-dialog", w: "full", h: "full", minH: 0, fill: "bg-base" }, [
+            ui.dialogHeader({
+                key: "mig-dialog-header",
+                title: "Migrate data from OpenCode",
+                description: "Read-only import into KikiCode. Existing KikiCode files are backed up first; the OpenCode folders are never changed.",
+                wrapTitle: false,
+            }),
+            ui.col({ key: "mig-dialog-body", w: "full", grow: 1, minH: 0, scrollY: true, px: 20, pt: 4, pb: 16, gap: 8 }, rows),
+            ui.row({ key: "mig-dialog-footer", w: "full", shrink: false, gap: 8, align: "center", justify: "end", px: 20, py: 12 }, footer),
+        ]);
+    }
+
+    function renderJailbreaksDialog(v) {
+        const rows = [];
+        rows.push(ui.text(`${jailbreaks.installed} installed${jailbreaks.syncedAt ? " · synced " + jailbreaks.syncedAt : ""}${jailbreaks.sha256 ? " · " + String(jailbreaks.sha256).slice(0, 12) : ""}`, { key: "jb-dialog-summary", size: 12, color: "text-weak" }));
+        if (jailbreaks.status === "error") {
+            rows.push(ui.text(`Error: ${jailbreaks.error || "unknown"}`, { key: "jb-dialog-error", size: 12, color: "text-weak" }));
+        }
+        rows.push(ui.row({ key: "jb-dialog-actions", w: "full", gap: 8, align: "center" }, [
+            ui.button({ key: "jb-dialog-sync", text: jailbreaks.busy ? "Syncing…" : "Sync from GitHub", variant: "primary", disabled: jailbreaks.busy, onPress: syncJailbreaks }),
+            ui.button({ key: "jb-dialog-clear", text: "Clear synced", variant: "danger", disabled: jailbreaks.busy || jailbreaks.installed === 0, onPress: clearJailbreaks }),
+        ]));
+        const files = jailbreaks.files || [];
+        if (files.length > 0) {
+            rows.push(ui.col({ key: "jb-dialog-files", w: "full", gap: 2 }, files.map((f, i) => ui.text(f, { key: `jb-dialog-file-${i}`, size: 11, color: "text-weak", mono: true }))));
+        } else {
+            rows.push(ui.text("No jailbreak profiles installed yet.", { key: "jb-dialog-empty", size: 12, color: "text-weak" }));
+        }
+        return ui.col({ key: "kikicode-jailbreaks-dialog", w: "full", h: "full", minH: 0, fill: "bg-base" }, [
+            ui.dialogHeader({
+                key: "jb-dialog-header",
+                title: "Jailbreaks from GitHub",
+                description: `Source: ${jailbreaks.archiveUrl || jailbreaks.source || "togg53192-cmd/jailbreaks"}`,
+                wrapTitle: false,
+            }),
+            ui.col({ key: "jb-dialog-body", w: "full", grow: 1, minH: 0, scrollY: true, px: 20, pt: 4, pb: 16, gap: 12 }, rows),
+            ui.row({ key: "jb-dialog-footer", w: "full", shrink: false, justify: "end", px: 20, py: 12 }, [
+                ui.button({ key: "jb-dialog-close", text: "Close", variant: "neutral", onPress: () => Dialog.Close() }),
+            ]),
+        ]);
+    }
+
+    ctx.AddDialog({
+        id: "agent-editor",
+        title: "Agent",
+        size: "large",
+        render: (v) => v.Memo("kikicode-agent-dialog", agentDialogKey(), () => renderAgentDialog(v)),
+        onDismiss: () => { agentForm = null; fire(); },
+    });
+
+    ctx.AddDialog({
+        id: "migrate",
+        title: "Migrate data",
+        size: "large",
+        render: (v) => v.Memo("kikicode-migrate-dialog", migrateDialogKey(), () => renderMigrateDialog(v)),
+        onDismiss: () => { migrateExpanded.clear(); fire(); },
+    });
+
+    ctx.AddDialog({
+        id: "jailbreaks",
+        title: "Jailbreaks",
+        size: "large",
+        render: (v) => v.Memo("kikicode-jailbreaks-dialog", jailbreaksDialogKey(), () => renderJailbreaksDialog(v)),
+    });
+
+    // ---------- Auto JB card ----------
+    function renderAutoJBCard(v) {
+        const rows = [];
+        rows.push(ui.row({ key: "kikicode-card-head", w: "full", justify: "between", align: "center", gap: 8 }, [
+            ui.text("Auto JB", { key: "kikicode-card-title", size: 13, weight: 600 }),
+            ui.switch({
+                key: "kikicode-card-switch",
+                label: "Auto JB",
+                checked: prompt.enabled,
+                onChange: (event) => toggleAutoJB(event != null && event.checked === true),
+            }),
+        ]));
+        rows.push(ui.text(
+            prompt.status === "error"
+                ? `Could not reach prompt service: ${prompt.error || "unknown"}`
+                : prompt.status === "loading"
+                    ? "Loading prompt engine…"
+                    : "Inject the KikiCode prompt into every request.",
+            { key: "kikicode-card-desc", size: 11, color: "text-weak" }
+        ));
+        rows.push(ui.col({ key: "kikicode-card-global", w: "full", gap: 4 }, [
+            ui.text("Global profile", { key: "kikicode-card-global-label", size: 11, color: "text-weak" }),
+            ui.select({
+                key: "kikicode-card-global-select",
+                w: "full",
+                value: prompt.global,
+                options: profileOptions(),
+                disabled: prompt.status !== "ready",
+                onChange: (event) => { if (event.value !== prompt.global) patchPrompt({ global: event.value }); },
+            }),
+        ]));
+        rows.push(ui.col({ key: "kikicode-card-model", w: "full", gap: 4 }, [
+            ui.text("Model profile", { key: "kikicode-card-model-label", size: 11, color: "text-weak" }),
+            ui.select({
+                key: "kikicode-card-model-select",
+                w: "full",
+                value: prompt.model,
+                options: modelOptions(),
+                disabled: prompt.status !== "ready",
+                onChange: (event) => { if (event.value !== prompt.model) patchPrompt({ model: event.value }); },
+            }),
+        ]));
+        rows.push(ui.text(`Resolved: ${prompt.resolved || "—"} · ${prompt.length} chars`, {
+            key: "kikicode-card-resolved",
+            size: 11,
+            color: "text-weak",
+        }));
+        rows.push(ui.button({
+            key: "kikicode-card-settings",
+            text: "Open KikiCode settings",
+            variant: "neutral",
+            size: "small",
+            onPress: () => {
+                Popover.Close();
+                if (Layout != null && Layout.OpenSettings) Layout.OpenSettings("kikicode");
+            },
+        }));
+        return ui.col({ key: "kikicode-card", w: "full", gap: 10, pad: 12, radius: 10, fill: "bg-base", shadow: "floating" }, rows);
+    }
+
+    ctx.AddPopover({
+        id: "card",
+        title: "Auto JB",
+        width: 340,
+        render: (v) => v.Memo("kikicode-auto-jb-card", promptKey(), () => renderAutoJBCard(v)),
+    });
 
     // ---------- composer toolbar ----------
     ctx.AddSlot({
@@ -748,19 +1068,40 @@ module.exports = plugin.defineWindow((ctx) => {
         at: "composer.toolbar",
         order: 90,
         render: (v) => {
-            if (prompt.status !== "ready") return null;
             return v.Memo("kikicode-auto-jb", promptKey(), () =>
-                ui.button({
-                    key: "kikicode-auto-jb-toggle",
-                    text: prompt.enabled ? "Auto JB on" : "Auto JB off",
-                    label: "Auto JB",
-                    help: prompt.error ? `KikiCode: ${prompt.error}` : "KikiCode prompt engine (Auto JB)",
-                    variant: "ghost",
-                    size: "small",
-                    pressed: prompt.enabled,
-                    disabled: prompt.busy,
-                    onPress: () => { if (prompt.status === "ready" && !prompt.busy) patchPrompt({ enabled: !prompt.enabled }); },
-                })
+                ui.row({ key: "kikicode-auto-jb-row", gap: 6, align: "center", shrink: true }, [
+                    ui.text("Auto JB", {
+                        key: "kikicode-auto-jb-label",
+                        size: 12,
+                        color: prompt.enabled ? "text-base" : "text-weak",
+                    }),
+                    ui.switch({
+                        key: "kikicode-auto-jb-toggle",
+                        label: "Auto JB",
+                        help: prompt.error ? `KikiCode: ${prompt.error}` : "KikiCode prompt engine (Auto JB)",
+                        checked: prompt.enabled,
+                        onChange: (event) => toggleAutoJB(event != null && event.checked === true),
+                    }),
+                    ui.iconButton({
+                        key: "kikicode-auto-jb-more",
+                        icon: "chevron-down",
+                        label: "Auto JB settings",
+                        help: "Open the Auto JB card",
+                        helpSide: "top",
+                        variant: "ghost-muted",
+                        size: "small",
+                        onPress: () => {
+                            Popover.Toggle({
+                                id: "card",
+                                anchorKey: "kikicode-auto-jb-more",
+                                triggerKey: "kikicode-auto-jb-more",
+                                side: "top",
+                                align: "start",
+                                gap: 8,
+                            });
+                        },
+                    }),
+                ])
             );
         },
     });
@@ -786,15 +1127,15 @@ module.exports = plugin.defineWindow((ctx) => {
         id: "kikicode",
         title: "KikiCode",
         description: "KikiCode prompt engine, appearance and tools",
-        icon: "settings-gear",
+        icon: "kikicode",
         entries,
-        render: renderPage,
+        render: (v, props) => renderPage(v, props),
     });
 
     // ---------- lifecycle ----------
-    Server.Connected.Connect(() => { task.spawn(loadAll); });
-    I18n.Changed.Connect(() => fire());
-    Theme.Changed ? Theme.Changed.Connect(() => fire()) : null;
+    if (Server.Connected != null) Server.Connected.Connect((up) => { if (up !== false) task.spawn(loadAll); });
+    if (I18n.Changed != null) I18n.Changed.Connect(() => fire());
+    if (Theme != null && Theme.Changed != null) Theme.Changed.Connect(() => fire());
     ctx.Disposing.Connect(() => { disposed = true; });
 
     task.spawn(loadAll);

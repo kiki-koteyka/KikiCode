@@ -464,6 +464,8 @@ pub fn composer_surfaces_version(app: &App) -> u64 {
         super::contrib::epoch(),
         opencode_i18n::locale().id(),
         *app.appearance_state.reduced_motion,
+        super::ui::slots::slot_surfaces_version(app, SlotName::ComposerBefore),
+        super::ui::slots::slot_surfaces_version(app, SlotName::ComposerToolbar),
     )
         .hash(&mut h);
     for p in plugins.list.iter() {

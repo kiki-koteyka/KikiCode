@@ -35,9 +35,9 @@ fn wordmark_parts(s: &dyn EggHost, p: &Pal, width: f32, top: Option<f32>, dark: 
     let at = [(stage.x - bx) as f32, (stage.y - by) as f32];
     // The egg's parts come and go at once: their motion is the egg's own.
     let mut boxed = el().key("wordmark-box").w(bw as f32).h(bh as f32).instant_changes();
-    let (stem, weak) = letter_colors(p);
-    let (stem, weak) = (stem.alpha(stem.a * 0.16), weak.alpha(weak.a * 0.16));
-    let still = logo_at(k, stem, weak).key("wordmark").absolute(at[0], at[1]);
+    let (kiki, code, weak) = letter_colors(p);
+    let (kiki, code, weak) = (kiki.alpha(kiki.a * 0.16), code.alpha(code.a * 0.16), weak.alpha(weak.a * 0.16));
+    let still = logo_at(k, kiki, code, weak).key("wordmark").absolute(at[0], at[1]);
     // While the egg draws the letters (or the board stands in for them), the page's own hide at
     // once, in the frame the egg's show: never both, never a fade between.
     boxed = boxed.child(match live {
@@ -131,35 +131,24 @@ pub fn wordmark<H: EggHost + 'static>(s: &H, p: &Pal, width: f32, top: Option<f3
     wordmark_row(boxed, lifted)
 }
 
-/// The logo's blocks at `k` points a unit (234 x 42 units): letters in `stem`, the counters'
-/// lower halves in `weak`.
-pub fn logo_at(k: f32, stem: rune::Color, weak: rune::Color) -> El {
+/// The logo's blocks at `k` points a unit (234 x 42 units): the KIKI letters in `kiki`, the CODE
+/// letters in `code`, and the counter shadows in `weak`.
+pub fn logo_at(k: f32, kiki: rune::Color, code: rune::Color, weak: rune::Color) -> El {
     // KIKICODE in the 234x42 logo units: x, y, w, h, `true` for a counter's lower half.
     const RECTS: [(f32, f32, f32, f32, bool); 48] = [
-        // K
-        (0., 6., 6., 30., false), (18., 6., 6., 6., false), (12., 12., 12., 6., false), (6., 18., 12., 6., false),
-        (12., 24., 12., 6., false), (18., 30., 6., 6., false), (18., 18., 6., 6., true), (6., 24., 6., 6., true), (6., 30., 12., 6., true),
-        // I
-        (30., 6., 24., 6., false), (30., 30., 24., 6., false), (36., 6., 12., 30., false), (30., 18., 6., 12., true), (48., 18., 6., 12., true),
-        // K
-        (60., 6., 6., 30., false), (78., 6., 6., 6., false), (72., 12., 12., 6., false), (66., 18., 12., 6., false),
-        (72., 24., 12., 6., false), (78., 30., 6., 6., false), (78., 18., 6., 6., true), (66., 24., 6., 6., true), (66., 30., 12., 6., true),
-        // I
-        (90., 6., 24., 6., false), (90., 30., 24., 6., false), (96., 6., 12., 30., false), (90., 18., 6., 12., true), (108., 18., 6., 12., true),
-        // C
-        (120., 6., 24., 6., false), (120., 6., 6., 30., false), (120., 30., 24., 6., false), (126., 18., 18., 12., true),
-        // O
-        (150., 6., 24., 6., false), (150., 30., 24., 6., false), (150., 6., 6., 30., false), (168., 6., 6., 30., false), (156., 18., 12., 12., true),
-        // D
-        (180., 6., 18., 6., false), (180., 6., 6., 30., false), (198., 12., 6., 18., false), (180., 30., 18., 6., false), (186., 18., 12., 12., true),
-        // E
-        (210., 6., 24., 6., false), (210., 6., 6., 30., false), (228., 12., 6., 12., false), (216., 18., 12., 6., false), (216., 30., 18., 6., false),
-        (216., 24., 18., 6., true),
-    ];
+    (0., 6., 6., 30., false), (18., 6., 6., 12., false), (30., 6., 24., 6., false), (60., 6., 6., 30., false), (78., 6., 6., 12., false), (90., 6., 24., 6., false), (120., 6., 24., 6., false), (150., 6., 24., 6., false), (180., 6., 18., 6., false), (210., 6., 24., 6., false), (12., 12., 6., 18., false), (36., 12., 12., 24., false), (72., 12., 6., 18., false), (96., 12., 12., 24., false), (120., 12., 6., 24., false), (150., 12., 6., 24., false), (168., 12., 6., 24., false), (180., 12., 6., 24., false), (198., 12., 6., 18., false), (210., 12., 6., 24., false), (228., 12., 6., 12., false), (6., 18., 6., 6., false), (18., 18., 6., 6., true), (30., 18., 6., 12., true), (48., 18., 6., 12., true), (66., 18., 6., 6., false), (78., 18., 6., 6., true), (90., 18., 6., 12., true), (108., 18., 6., 12., true), (126., 18., 18., 12., true), (156., 18., 12., 12., true), (186., 18., 12., 12., true), (216., 18., 12., 6., false), (6., 24., 6., 12., true), (18., 24., 6., 12., false), (66., 24., 6., 12., true), (78., 24., 6., 12., false), (216., 24., 18., 6., true), (12., 30., 6., 6., true), (30., 30., 6., 6., false), (48., 30., 6., 6., false), (72., 30., 6., 6., true), (90., 30., 6., 6., false), (108., 30., 6., 6., false), (126., 30., 18., 6., false), (156., 30., 12., 6., false), (186., 30., 12., 6., false), (216., 30., 18., 6., false),
+];
     // A picture, as Desktop's SVG and canvas are: right to left doesn't mirror it.
     let mut logo = el().size(78.0 * 3.0 * k, 14.0 * 3.0 * k).dir(rune::Direction::Ltr);
     for (x, y, w, h, counter) in RECTS {
-        logo = logo.child(el().absolute(x * k, y * k).size(w * k, h * k).fill(if counter { weak } else { stem }));
+        let color = if counter {
+            weak
+        } else if x < 120.0 {
+            kiki
+        } else {
+            code
+        };
+        logo = logo.child(el().absolute(x * k, y * k).size(w * k, h * k).fill(color));
     }
     logo
 }
@@ -300,14 +289,14 @@ pub fn over<H: EggHost + 'static>(s: &H, p: &Pal) -> Vec<El> {
 /// The score (`font-mono text-[11px] leading-[16px] tabular-nums`).
 const SCORE: rune::TextStyle = rune::TextStyle::new(11.0, 400.0).mono().lh(16.0).features("\"tnum\"");
 
-/// The flat wordmark's ink (`wordmark.tsx:240-242`, `wordmark.css:44-46`): Desktop's v1
-/// `--icon-base` for the letters and `--icon-weak-base` for the counters' lower halves (in
-/// light, the letters' at 30%); a chosen theme's nearest tokens.
-pub fn letter_colors(p: &Pal) -> (rune::Color, rune::Color) {
+/// The flat wordmark's ink (`.39` `wordmark.css`: `--icon-strong-base: var(--icon-base)`):
+/// every stem in Desktop's v1 `--icon-base` and the counter shadows in `--icon-weak-base`;
+/// a chosen theme's nearest tokens.
+pub fn letter_colors(p: &Pal) -> (rune::Color, rune::Color, rune::Color) {
     let hex = |h: &str| rune::color::hex(h).unwrap_or(rune::Color::BLACK);
     match (p.theme, p.dark) {
-        (0, true) => (hex("#7e7e7e"), hex("#343434")),
-        (0, false) => (hex("#8f8f8f"), hex("#8f8f8f").alpha(0.3)),
-        (_, _) => (p.standard.icon, p.standard.icon.alpha(0.3)),
+        (0, true) => (hex("#7e7e7e"), hex("#7e7e7e"), hex("#343434")),
+        (0, false) => (hex("#8f8f8f"), hex("#8f8f8f"), hex("#dbdbdb")),
+        (_, _) => (p.standard.icon, p.standard.icon, p.v1_icon_weak),
     }
 }
