@@ -9,7 +9,7 @@ const whatsnew = {};
 // Bounds the changelog request, so a stalled connection never opens a dialog mid-session.
 whatsnew.TIMEOUT = 15;
 
-whatsnew.CHANGELOG_URL = "https://opencode.ai/changelog.json";
+whatsnew.CHANGELOG_URL = "https://github.com/kiki-koteyka/KikiCode/releases/latest/download/changelog.json";
 
 const DONE = Object.freeze({ status: "done" });
 

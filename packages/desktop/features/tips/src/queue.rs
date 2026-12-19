@@ -61,10 +61,9 @@ impl Tip {
     /// What its button opens.
     pub fn url(self) -> &'static str {
         match self {
-            Tip::Browse => "https://chromewebstore.google.com/detail/mfnicocicmmlkpjnaffgihfjhdgjkdjg?utm_source=opencode-desktop&utm_campaign=tip-browse",
-            // anoma.ly/hex 404s with a query string; the trailing slash is required.
-            Tip::Hex => "https://anoma.ly/hex/?utm_source=opencode-desktop&utm_campaign=tip-hex",
-            Tip::Mobile => "https://opencode.ai/mobile?utm_source=opencode-desktop&utm_campaign=tip-mobile",
+            Tip::Browse => "https://github.com/kiki-koteyka/KikiCode",
+            Tip::Hex => "https://github.com/kiki-koteyka/KikiCode",
+            Tip::Mobile => "https://github.com/kiki-koteyka/KikiCode",
         }
     }
 

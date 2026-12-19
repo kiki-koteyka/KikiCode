@@ -33,8 +33,8 @@
 #
 # Environment, as the macOS build reads it (every artifact of a build gets the same):
 #   OPENCODE_RUNE_VERSION, OPENCODE_RUNE_BUILD_CHANNEL   required; `opencode-desktop --version` must report them
-#   KIKICODE_CLI_BIN                                     path to the built KikiCode CLI executable to bundle as opencode-cli.exe
-#   KIKICODE_CLI_VERSION                                 version written to opencode-cli.version beside the bundled CLI
+#   KIKICODE_CLI_BIN                                     path to the built KikiCode CLI executable to bundle as kikicode-cli.exe
+#   KIKICODE_CLI_VERSION                                 version written to kikicode-cli.version beside the bundled CLI
 #   OPENCODE_RUNE_WINDOW_TITLE                           default "KikiCode" on stable, "KikiCode Dev" on dev/other
 #   OPENCODE_RUNE_BUNDLE_ID                              default "com.kikicode.desktop" on stable, ".dev" on dev, ".local" on other
 #   OPENCODE_RUNE_URL_SCHEME                             default "kikicode" on stable/dev, "kikicode-local" on other

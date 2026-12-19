@@ -1,4 +1,4 @@
-//! First-launch startup splash screen and outlined OpenCode wordmark draw animation.
+//! First-launch startup splash screen and KIKICODE wordmark draw animation.
 //!
 //! Official Electron references:
 //! - `packages/desktop/src/renderer/startup/splash.tsx` (geometry, insets, wordmark placement)
@@ -15,8 +15,7 @@ use opencode_kernel::Slot;
 use rune::machine::Effects;
 use rune::time::Instant;
 use rune::{
-    Anim, Color, Cx, Direction, Easing, El, LineCap, LineJoin, Path, Shape, StrokeStyle,
-    Transition, Tx, canvas, el,
+    Anim, Color, Cx, Direction, Easing, El, Path, Shape, Transition, Tx, canvas, el,
 };
 
 use crate::palette::Pal;
@@ -39,18 +38,18 @@ const DRAW_STEP_INTERVAL: Duration = Duration::from_millis(16);
 const WORDMARK_VIEW_W: f32 = 234.0;
 const WORDMARK_VIEW_H: f32 = 42.0;
 
-/// Exact 8-path `234×42` OpenCode wordmark outline (`packages/app/src/new-session/wordmark.tsx:16-67`),
-/// matching `features/egg/src/view.rs::logo_at`'s integer `78×14` pitch grid vertex-for-vertex so the
-/// splash outline and New Session wordmark overlap with zero sub-pixel shift.
+/// KIKICODE wordmark paths in the `234×42` viewBox: the same geometric pixel typeface the web
+/// app uses (24×30 letter cells, 6 unit strokes, 30 unit pitch), matching `features/egg/src/view.rs`
+/// `logo_at`'s integer `78×14` pitch grid so splash and New Session overlap with no sub-pixel shift.
 const WORDMARK_PATHS: [&str; 8] = [
-    "M18 12H6V30H18V12ZM24 36H0V6H24V36Z",
-    "M36 30H48V12H36V30ZM54 36H36V42H30V6H54V36Z",
-    "M84 24H66V30H84V36H60V6H84V24ZM66 18H78V12H66V18Z",
-    "M108 12H96V36H90V6H108V12ZM114 36H108V12H114V36Z",
-    "M144 12H126V30H144V36H120V6H144V12Z",
+    "M6 36H0V6H6V36ZM24 12H18V6H24V12ZM24 18H12V12H24V18ZM18 24H6V18H18V24ZM24 30H12V24H24V30ZM24 36H18V30H24V36Z",
+    "M54 12H30V6H54V12ZM54 36H30V30H54V36ZM48 36H36V6H48V36Z",
+    "M66 36H60V6H66V36ZM84 12H78V6H84V12ZM84 18H72V12H84V18ZM78 24H66V18H78V24ZM84 30H72V24H84V30ZM84 36H78V30H84V36Z",
+    "M114 12H90V6H114V12ZM114 36H90V30H114V36ZM108 36H96V6H108V36Z",
+    "M144 12H120V6H144V12ZM126 36H120V6H126V36ZM144 36H120V30H144V36Z",
     "M168 12H156V30H168V12ZM174 36H150V6H174V36Z",
-    "M198 12H186V30H198V12ZM204 36H180V6H198V0H204V36Z",
-    "M216 12V18H228V12H216ZM234 24H216V30H234V36H210V6H234V24Z",
+    "M180 6L198 6L198 12L204 12L204 30L198 30L198 36L180 36ZM198 12H186V30H198V12Z",
+    "M234 12H210V6H234V12ZM216 36H210V6H216V36ZM234 18H228V12H234V18ZM234 24H210V18H234V24ZM234 36H210V30H234V36Z",
 ];
 
 fn wordmark_paths() -> &'static [Path; 8] {
@@ -445,12 +444,9 @@ fn wordmark_rect(s: &App, cx: &Cx<App>, safe: [f32; 4]) -> ([f32; 2], [f32; 4]) 
     (main, [panel_x + stage_x as f32, panel_y + stage_y as f32, stage_w as f32, stage_h as f32])
 }
 
-/// Builds the 8-path `234×42` outlined OpenCode wordmark trimmed to normalized `progress` (`0..=1`),
-/// matching SVG `pathLength="1"` (`wordmark.tsx:24-56`, `splash.css:1-14`) with a non-scaling `1.0`
-/// stroke (`Shape::view_box` preserves point stroke width).
+/// Builds the 8-path `234×42` KIKICODE wordmark trimmed to normalized `progress` (`0..=1`).
 fn wordmark_shape(color: Color, progress: f32) -> Shape {
     let paths = wordmark_paths();
-    let style = StrokeStyle::new().with_cap(LineCap::Butt).with_join(LineJoin::Miter);
     let p = progress.clamp(0.0, 1.0);
     if p <= 0.0 {
         return Shape::new().view_box(WORDMARK_VIEW_W, WORDMARK_VIEW_H);
@@ -458,13 +454,13 @@ fn wordmark_shape(color: Color, progress: f32) -> Shape {
     if p >= 1.0 {
         let mut shape = Shape::with_capacity(15).view_box(WORDMARK_VIEW_W, WORDMARK_VIEW_H);
         for path in paths {
-            shape = shape.stroke_path_styled(path, 1.0, &style, color);
+            shape = shape.fill_path(path, color);
         }
         return shape;
     }
     let mut combined = Shape::with_capacity(15).view_box(WORDMARK_VIEW_W, WORDMARK_VIEW_H);
     for path in paths {
-        let letter = Shape::new().stroke_path_styled(path, 1.0, &style, color).drawn(p);
+        let letter = Shape::new().fill_path(path, color).drawn(p);
         combined.ops.extend(letter.ops);
     }
     combined

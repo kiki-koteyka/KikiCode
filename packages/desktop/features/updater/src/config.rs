@@ -301,11 +301,11 @@ pub(crate) fn build_updater_config() -> RuneUpdaterConfig {
     }
     #[cfg(target_os = "macos")]
     {
-        cfg.extra_warm_binaries = vec!["Contents/Resources/opencode-cli".to_owned()];
+        cfg.extra_warm_binaries = vec!["Contents/Resources/kikicode-cli".to_owned()];
     }
     #[cfg(target_os = "linux")]
     {
-        cfg.extra_warm_binaries = vec![format!("share/{}/opencode-cli", linux_package_name())];
+        cfg.extra_warm_binaries = vec![format!("share/{}/kikicode-cli", linux_package_name())];
     }
 
     let _ = loopback_debug;

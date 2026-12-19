@@ -572,7 +572,7 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         // preset select
         const presetOpts = (appearance.presets || []).map((p) => ({ value: p.id, label: p.name }));
-        rows.push(ui.settingsRow({ id: "kikicode-appearance-preset", title: "Color preset", description: "Selecting a preset applies it immediately." },
+        rows.push(ui.settingsRow({ id: "kikicode-appearance-preset", title: "Color preset", description: "Saved for KikiCode; the desktop window applies it on next start." },
             ui.select({ key: "kikicode-appearance-preset-select", w: 240, value: "", placeholder: "Choose preset…", options: presetOpts, disabled: appearance.status !== "ready" || appearance.busy,
                 onChange: (e) => {
                     if (!e.value) return;
@@ -581,7 +581,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 } })));
         // background
         const bgVal = bgEditor ? bgEditor.Text() : appearance.background;
-        rows.push(ui.settingsRow({ id: "kikicode-appearance-background", title: "Background", description: `Current: ${appearance.background || "(theme default)"}` },
+        rows.push(ui.settingsRow({ id: "kikicode-appearance-background", title: "Background", description: `Current: ${appearance.background || "(theme default)"} · desktop applies saved colors on next start` },
             ui.row({ gap: 8, align: "center" }, [
                 ui.field({ key: "kikicode-bg-field", w: 160, editor: bgEditor, placeholder: "#rrggbb" }),
                 ui.button({ key: "kikicode-bg-save", text: "Save", variant: "neutral", size: "small", disabled: appearance.busy,
