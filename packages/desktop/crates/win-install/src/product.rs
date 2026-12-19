@@ -205,6 +205,9 @@ impl Product {
             .with_homepage(HOMEPAGE)
             .with_accepted_artifacts(vec!["desktop-rune".to_owned(), "desktop".to_owned()])
             .with_allowed_existing_exes(vec![
+                "KikiCode.exe".to_owned(),
+                "KikiCode Dev.exe".to_owned(),
+                "KikiCode Beta.exe".to_owned(),
                 "OpenCode.exe".to_owned(),
                 "OpenCode Dev.exe".to_owned(),
             ])

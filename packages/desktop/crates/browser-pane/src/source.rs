@@ -50,31 +50,22 @@ pub const CEF_TRUST: &str = match option_env!("OPENCODE_BROWSER_CEF_TRUST") {
     None => "",
 };
 
+/// KikiCode does not host the upstream browser engine bundles, so release builds never fetch
+/// them from the official OpenCode update service. Debug builds may still point at a local
+/// loopback engine server; a custom build can set `OPENCODE_BROWSER_ENGINE_SOURCE`/`_TRUST`.
 const RELEASE_SOURCE: &str = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-    Some(ch) if matches!(ch.as_bytes(), b"stable" | b"latest") => {
-        "https://opencode.ai/update/api/latest/browser-engine/opencode"
-    }
-    Some(ch) if matches!(ch.as_bytes(), b"dev") => {
-        "https://opencode.ai/update/api/dev/browser-engine/opencode"
-    }
-    Some(ch) if matches!(ch.as_bytes(), b"beta") => "",
-    None => {
-        if cfg!(debug_assertions) {
-            "https://opencode.ai/update/api/dev/browser-engine/opencode"
-        } else {
-            ""
-        }
-    }
-    Some(ch) if matches!(ch.as_bytes(), b"" | b"local") => {
-        if cfg!(debug_assertions) {
-            "https://opencode.ai/update/api/dev/browser-engine/opencode"
-        } else {
-            ""
-        }
+    Some(ch)
+        if matches!(
+            ch.as_bytes(),
+            b"stable" | b"latest" | b"dev" | b"beta" | b"" | b"local"
+        ) =>
+    {
+        ""
     }
     Some(_) => panic!(
         "unknown OPENCODE_RUNE_BUILD_CHANNEL; expected 'dev', 'stable', 'latest', 'beta', or 'local'"
     ),
+    None => "",
 };
 const _: &str = RELEASE_SOURCE;
 

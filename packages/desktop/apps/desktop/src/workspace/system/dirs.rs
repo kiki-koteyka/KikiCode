@@ -98,7 +98,7 @@ pub fn cache() -> Option<PathBuf> {
 pub fn logs() -> Option<PathBuf> {
     let app = app()?;
     #[cfg(target_os = "macos")]
-    let logs = app.sibling(&format!("opencode-rune{}", app.id().strip_prefix(APP_ID).unwrap_or_default())).logs().to_owned();
+    let logs = app.sibling(&format!("kikicode-rune{}", app.id().strip_prefix(APP_ID).unwrap_or_default())).logs().to_owned();
     #[cfg(not(target_os = "macos"))]
     let logs = app.logs().to_owned();
     Some(logs)
@@ -139,6 +139,10 @@ pub fn official() -> Vec<PathBuf> {
     let Some(app) = app() else { return Vec::new() };
     let names: &[&str] = if app.is_rooted() || cfg!(debug_assertions) {
         &[
+            "kikicode.debug",
+            "kikicode.dev",
+            "kikicode",
+            "kikicode.stable",
             "com.kikicode.desktop.dev",
             "com.kikicode.desktop",
             "ai.opencode.desktop.dev",
@@ -146,9 +150,22 @@ pub fn official() -> Vec<PathBuf> {
         ]
     } else {
         match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-            Some("stable") => &["com.kikicode.desktop", "ai.opencode.desktop"],
-            Some("beta") => &["com.kikicode.desktop.beta", "ai.opencode.desktop.beta"],
+            Some("stable") => &[
+                "kikicode.stable",
+                "kikicode",
+                "com.kikicode.desktop",
+                "ai.opencode.desktop",
+            ],
+            Some("beta") => &[
+                "kikicode.beta",
+                "kikicode",
+                "com.kikicode.desktop.beta",
+                "ai.opencode.desktop.beta",
+            ],
             _ => &[
+                "kikicode",
+                "kikicode.dev",
+                "kikicode.stable",
                 "com.kikicode.desktop.dev",
                 "com.kikicode.desktop",
                 "ai.opencode.desktop.dev",

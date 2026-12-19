@@ -390,24 +390,31 @@ fn resolve_uncached(env: &BTreeMap<String, String>, isolated: bool) -> Result<Re
 fn find_bundled_cli(isolated: bool) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let exe_dir = exe.parent()?;
-    let name = if !packaged() && isolated { dev_executable_name() } else { executable_name() };
-    let mut candidates = Vec::new();
-    #[cfg(target_os = "macos")]
-    if let Some(contents) = exe_dir.parent() {
-        candidates.push(contents.join("Resources").join(name));
+    let mut names: Vec<&str> = Vec::with_capacity(2);
+    if !packaged() {
+        names.push(dev_executable_name());
     }
-    candidates.push(exe_dir.join(name));
-    #[cfg(target_os = "linux")]
-    if let Some(prefix) = exe_dir.parent() {
-        if let Some(stem) = exe.file_stem().and_then(|s| s.to_str()) {
-            candidates.push(prefix.join("share").join(stem).join(name));
+    names.push(executable_name());
+    let _ = isolated;
+    let mut candidates = Vec::new();
+    for name in names {
+        #[cfg(target_os = "macos")]
+        if let Some(contents) = exe_dir.parent() {
+            candidates.push(contents.join("Resources").join(name));
         }
-        if build_channel() == "stable" {
-            candidates.push(prefix.join("share").join("opencode").join(name));
-        } else {
-            candidates.push(prefix.join("share").join("opencode-dev").join(name));
+        candidates.push(exe_dir.join(name));
+        #[cfg(target_os = "linux")]
+        if let Some(prefix) = exe_dir.parent() {
+            if let Some(stem) = exe.file_stem().and_then(|s| s.to_str()) {
+                candidates.push(prefix.join("share").join(stem).join(name));
+            }
+            if build_channel() == "stable" {
+                candidates.push(prefix.join("share").join("kikicode").join(name));
+            } else {
+                candidates.push(prefix.join("share").join("kikicode-dev").join(name));
+            }
+            candidates.push(prefix.join("share").join("kikicode-rune").join(name));
         }
-        candidates.push(prefix.join("share").join("opencode-rune").join(name));
     }
     candidates.into_iter().find(|p| p.is_file())
 }

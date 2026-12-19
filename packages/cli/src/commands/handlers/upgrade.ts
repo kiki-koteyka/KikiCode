@@ -4,17 +4,17 @@ import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
 import { Updater } from "../../services/updater"
 import { handlePromptErrors } from "../../ui/prompt"
-import { OPENCODE_VERSION } from "../../version"
+import { OPENCODE_LOCAL, OPENCODE_VERSION } from "../../version"
 import { stripVTControlCharacters } from "node:util"
 
 export default Runtime.handler(
   Commands.commands.upgrade,
   Effect.fn("cli.upgrade")(
     function* (input) {
-      if (process.env.KIKICODE_UPDATE !== "1") {
+      if (process.env.KIKICODE_UPDATE !== "1" || !OPENCODE_LOCAL) {
         return yield* Effect.fail(
           new Error(
-            "KikiCode is a local fork of OpenCode built locally and does not update from the OpenCode release service. Rebuild it from the KikiCode sources instead.",
+            "KikiCode CLI updates manually. Download the latest KikiCode CLI release from https://github.com/kiki-koteyka/KikiCode/releases.",
           ),
         )
       }

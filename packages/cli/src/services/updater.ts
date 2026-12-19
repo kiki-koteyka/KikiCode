@@ -62,12 +62,12 @@ const installNames: Record<Method, string> = {
 // Private fork: never target (or install) the upstream OpenCode package.
 const wingetPackage = "KikiCode.KikiCode"
 const forkUpdateMessage =
-  "KikiCode is a local fork of OpenCode built locally. Rebuild it from the KikiCode sources instead of updating from OpenCode releases."
+  "KikiCode CLI updates manually. Download the latest KikiCode CLI release from https://github.com/kiki-koteyka/KikiCode/releases."
 const forkUpdateError = () =>
   new UpgradeError({
-    title: "KikiCode is not updated from the OpenCode release service",
+    title: "KikiCode CLI updates manually",
     detail: forkUpdateMessage,
-    retry: "Rebuild KikiCode from your local sources.",
+    retry: "Download the latest KikiCode CLI release from https://github.com/kiki-koteyka/KikiCode/releases.",
   })
 const wingetArgs = [
   "--id",
@@ -253,9 +253,9 @@ const make = Effect.gen(function* () {
     if (bash && (yield* fs.exists(bash).pipe(Effect.orElseSucceed(() => false)))) return bash
     return yield* Effect.fail(
       new UpgradeError({
-        title: "Git Bash is required to update OpenCode",
-        detail: "The OpenCode installer runs with Git Bash on Windows, and it was not found.",
-        retry: "Install Git for Windows or set OPENCODE_GIT_BASH_PATH, then run opencode upgrade again.",
+        title: "Git Bash is required to update KikiCode",
+        detail: "The KikiCode installer runs with Git Bash on Windows, and it was not found.",
+        retry: "Install Git for Windows or set OPENCODE_GIT_BASH_PATH, then run kikicode upgrade again.",
       }),
     )
   })
@@ -327,7 +327,7 @@ const make = Effect.gen(function* () {
   const release = Effect.fnUntraced(function* (
     method?: Method,
   ): Effect.fn.Return<{ package: string; version: string }, UpgradeError> {
-    if (process.env.KIKICODE_UPDATE !== "1") return yield* Effect.fail(forkUpdateError())
+    if (process.env.KIKICODE_UPDATE !== "1" || !OPENCODE_LOCAL) return yield* Effect.fail(forkUpdateError())
     const distribution = method === "brew" ? "homebrew" : "npm"
     // Homebrew Core builds its formula on its own schedule, so the tap release does not describe it.
     const core = method === "brew" && installedFormula === "opencode"
@@ -344,9 +344,9 @@ const make = Effect.gen(function* () {
       catch: (cause) =>
         new UpgradeError(
           {
-            title: "Could not check for OpenCode updates",
+            title: "Could not check for KikiCode updates",
             detail: errorDetail(cause),
-            retry: "Check your network, then run opencode upgrade again.",
+            retry: "Check your network, then run kikicode upgrade again.",
           },
           { cause },
         ),
@@ -354,7 +354,7 @@ const make = Effect.gen(function* () {
     if (!response.ok)
       return yield* Effect.fail(
         new UpgradeError({
-          title: "Could not check for OpenCode updates",
+          title: "Could not check for KikiCode updates",
           detail: `The update service returned HTTP ${response.status}.`,
           retry: "Try again in a few minutes.",
         }),
@@ -365,7 +365,7 @@ const make = Effect.gen(function* () {
         catch: (cause) =>
           new UpgradeError(
             {
-              title: "Could not read the OpenCode update information",
+              title: "Could not read the KikiCode update information",
               detail: errorDetail(cause),
               retry: "Try again in a few minutes.",
             },
@@ -377,7 +377,7 @@ const make = Effect.gen(function* () {
     if (!version || !packageName)
       return yield* Effect.fail(
         new UpgradeError({
-          title: "Could not read the OpenCode update information",
+          title: "Could not read the KikiCode update information",
           detail: "The update service returned incomplete release information.",
           retry: "Try again in a few minutes.",
         }),
@@ -387,14 +387,14 @@ const make = Effect.gen(function* () {
 
   // WinGet moderates every submission, so only its own index knows which release it can install.
   const wingetVersion = Effect.fnUntraced(function* (): Effect.fn.Return<string, UpgradeError> {
-    if (process.env.KIKICODE_UPDATE !== "1") return yield* Effect.fail(forkUpdateError())
+    if (process.env.KIKICODE_UPDATE !== "1" || !OPENCODE_LOCAL) return yield* Effect.fail(forkUpdateError())
     const failure = (detail: string, cause?: unknown) =>
       new UpgradeError(
         {
-          title: "Could not check for OpenCode updates",
+          title: "Could not check for KikiCode updates",
           detail,
           command: ["winget", "search", ...wingetArgs].join(" "),
-          retry: "Fix the issue above, then run opencode upgrade again.",
+          retry: "Fix the issue above, then run kikicode upgrade again.",
         },
         cause === undefined ? undefined : { cause },
       )
@@ -423,10 +423,10 @@ const make = Effect.gen(function* () {
 
   const managedError = (owner: { name: string; command: string }, target: string) =>
     new UpgradeError({
-      title: `OpenCode is managed by ${owner.name}`,
-      detail: `This copy was installed with ${owner.name}, which keeps its own record of the installed version, so OpenCode won't update it directly.`,
+      title: `KikiCode is managed by ${owner.name}`,
+      detail: `This copy was installed with ${owner.name}, which keeps its own record of the installed version, so KikiCode won't update it directly.`,
       command: `${owner.command}${target}`,
-      retry: "Run the command above, then restart OpenCode.",
+      retry: "Run the command above, then restart KikiCode.",
     })
 
   const managedMessage = (error: UpgradeError) => `${error.title}. Update it with ${error.command}`
@@ -472,10 +472,10 @@ const make = Effect.gen(function* () {
     const failure = (detail: string, cause?: unknown) =>
       new UpgradeError(
         {
-          title: input.title ?? `${installNames[input.method]} could not install OpenCode`,
+          title: input.title ?? `${installNames[input.method]} could not install KikiCode`,
           detail,
           command: (input.displayCommand ?? input.command).join(" "),
-          retry: input.retry ?? "Fix the issue above, then run opencode upgrade again.",
+          retry: input.retry ?? "Fix the issue above, then run kikicode upgrade again.",
         },
         cause === undefined ? undefined : { cause },
       )
@@ -557,8 +557,8 @@ const make = Effect.gen(function* () {
             method,
             command: ["curl", "-fsSL", "-o", installer, "https://opencode.ai/v2/install"],
             displayCommand: ["curl", "-fsSL", "https://opencode.ai/v2/install"],
-            title: "Could not download the OpenCode installer",
-            retry: "Check your network, then run opencode upgrade again.",
+            title: "Could not download the KikiCode installer",
+            retry: "Check your network, then run kikicode upgrade again.",
           })
           return yield* retaining(
             method,
@@ -566,7 +566,7 @@ const make = Effect.gen(function* () {
               method,
               command: [bash, installer, "--version", version, "--no-modify-path"],
               displayCommand: ["opencode", "upgrade", version, "--method", "curl"],
-              title: "The OpenCode installer failed",
+              title: "The KikiCode installer failed",
             }),
           )
         }
@@ -597,7 +597,7 @@ const make = Effect.gen(function* () {
               {
                 title: "Could not prepare the OpenCode upgrade",
                 detail: errorDetail(cause),
-                retry: "Fix the issue above, then run opencode upgrade again.",
+                retry: "Fix the issue above, then run kikicode upgrade again.",
               },
               { cause },
             ),
@@ -615,13 +615,13 @@ const make = Effect.gen(function* () {
         new UpgradeError({
           title: `${installNames[method]} did not update this copy of OpenCode`,
           detail: `${installNames[method]} reported success, but ${executable} is still version ${installed ?? "unknown"}.`,
-          retry: `Update the copy at ${executable} with the package manager that installed it, then run opencode upgrade again.`,
+          retry: `Update the copy at ${executable} with the package manager that installed it, then run kikicode upgrade again.`,
         }),
       )
   })
 
   const inspect = Effect.fnUntraced(function* () {
-    if (process.env.KIKICODE_UPDATE !== "1") {
+    if (process.env.KIKICODE_UPDATE !== "1" || !OPENCODE_LOCAL) {
       yield* Effect.logInfo("update check skipped", {
         reason: "kikicode-fork",
         version: OPENCODE_VERSION,
@@ -684,7 +684,7 @@ const make = Effect.gen(function* () {
   })
 
   const check = Effect.fn("cli.updater.check")(function* () {
-    if (process.env.KIKICODE_UPDATE !== "1")
+    if (process.env.KIKICODE_UPDATE !== "1" || !OPENCODE_LOCAL)
       return { type: "unavailable" as const, message: forkUpdateMessage }
     if (OPENCODE_LOCAL)
       return {

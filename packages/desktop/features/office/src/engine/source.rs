@@ -43,31 +43,22 @@ pub const TRUST: &str = match option_env!("OPENCODE_OFFICE_ENGINE_TRUST") {
     None => DEV_TRUST,
 };
 
+/// KikiCode does not host the upstream office engine bundles, so release builds never fetch
+/// them from the official OpenCode update service. Debug builds may still point at a local
+/// loopback engine server; a custom build can set `OPENCODE_OFFICE_ENGINE_SOURCE`/`_TRUST`.
 const RELEASE_SOURCE: &str = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-    Some(ch) if matches!(ch.as_bytes(), b"stable" | b"latest") => {
-        "https://opencode.ai/update/api/latest/office-engine/opencode"
-    }
-    Some(ch) if matches!(ch.as_bytes(), b"dev") => {
-        "https://opencode.ai/update/api/dev/office-engine/opencode"
-    }
-    Some(ch) if matches!(ch.as_bytes(), b"beta") => "",
-    None => {
-        if cfg!(debug_assertions) {
-            "https://opencode.ai/update/api/dev/office-engine/opencode"
-        } else {
-            ""
-        }
-    }
-    Some(ch) if matches!(ch.as_bytes(), b"" | b"local") => {
-        if cfg!(debug_assertions) {
-            "https://opencode.ai/update/api/dev/office-engine/opencode"
-        } else {
-            ""
-        }
+    Some(ch)
+        if matches!(
+            ch.as_bytes(),
+            b"stable" | b"latest" | b"dev" | b"beta" | b"" | b"local"
+        ) =>
+    {
+        ""
     }
     Some(_) => panic!(
         "unknown OPENCODE_RUNE_BUILD_CHANNEL; expected 'dev', 'stable', 'latest', 'beta', or 'local'"
     ),
+    None => "",
 };
 const _: &str = RELEASE_SOURCE;
 
