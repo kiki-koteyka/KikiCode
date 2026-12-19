@@ -64,9 +64,18 @@ const installSources = (db: unknown, source: { filename: string; dataDir: string
       yield* detach
       return
     }
+    // Older OpenCode databases may lack columns added in newer schemas (e.g. session_inbox.wake_on_restart).
+    // Read the attached schema so the shadow views/triggers only touch columns the oc file actually has.
+    const ocColumns: Record<string, Set<string>> = {}
+    for (const def of KikiSources.tableDefinitions()) {
+      const rows = yield* client.all<{ name: string }>(`PRAGMA oc.table_info(${def.name})`).pipe(
+        Effect.catch(() => Effect.succeed([] as { name: string }[])),
+      )
+      ocColumns[def.name] = new Set(rows.map((row) => row.name))
+    }
     const installed = yield* client
       .transaction((tx) =>
-        Effect.forEach(KikiSources.installStatements(), (statement) => tx.run(statement), { discard: true }),
+        Effect.forEach(KikiSources.installStatements(undefined, ocColumns), (statement) => tx.run(statement), { discard: true }),
       )
       .pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)))
     if (!installed) {

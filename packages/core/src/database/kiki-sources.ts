@@ -116,11 +116,11 @@ const TABLES: readonly TableSpec[] = [
   },
   {
     name: "session_inbox",
-    columns: ["id", "session_id", "type", "payload", "delivery", "enqueued_seq", "time_created"],
+    columns: ["id", "session_id", "type", "payload", "delivery", "wake_on_restart", "enqueued_seq", "time_created"],
     pk: ["id"],
     insert: "session",
     ignore: "session",
-    fallbacks: { time_created: TIMESTAMP_FALLBACK },
+    fallbacks: { time_created: TIMESTAMP_FALLBACK, wake_on_restart: "0" },
   },
   {
     name: "instruction_state",
@@ -361,10 +361,6 @@ function valueExpr(spec: TableSpec, column: string) {
   return fallback === undefined ? value : `COALESCE(${value}, ${fallback})`
 }
 
-function valueList(spec: TableSpec) {
-  return spec.columns.map((column) => valueExpr(spec, column)).join(", ")
-}
-
 function pkNewMatch(spec: TableSpec, alias: string) {
   return spec.pk.map((column) => `${alias}.${q(column)} = NEW.${q(column)}`).join(" AND ")
 }
@@ -390,28 +386,31 @@ function routeOc(spec: TableSpec, route: Route): string {
 function insertInto(
   db: "main" | "oc",
   spec: TableSpec,
-  options: { orIgnore?: boolean; where?: string; conflict?: string } = {},
+  options: { orIgnore?: boolean; where?: string; conflict?: string; ocCols?: OcColumns } = {},
 ) {
   const verb = options.orIgnore ? "INSERT OR IGNORE INTO" : "INSERT INTO"
   const where = options.where ? ` WHERE ${options.where}` : ""
   const conflict = options.conflict ? ` ${options.conflict}` : ""
-  return `${verb} ${db}.${q(spec.name)} (${colList(spec.columns)}) SELECT ${valueList(spec)}${where}${conflict};`
+  const columns = db === "oc" && options.ocCols ? spec.columns.filter((column) => hasOcColumn(spec, column, options.ocCols)) : spec.columns
+  const values = columns.map((column) => valueExpr(spec, column)).join(", ")
+  return `${verb} ${db}.${q(spec.name)} (${colList(columns)}) SELECT ${values}${where}${conflict};`
 }
 
 function routeInserts(
   spec: TableSpec,
   route: Route,
-  options: { orIgnore?: boolean } = {},
+  options: { orIgnore?: boolean; ocCols?: OcColumns } = {},
 ): string[] {
   const orIgnore = options.orIgnore
+  const ocCols = options.ocCols
   if (route === "both") {
-    return [insertInto("main", spec, { orIgnore }), insertInto("oc", spec, { orIgnore })]
+    return [insertInto("main", spec, { orIgnore, ocCols }), insertInto("oc", spec, { orIgnore, ocCols })]
   }
   const oc = routeOc(spec, route)
   if (oc === "0") return [insertInto("main", spec, { orIgnore })]
-  if (oc === "1") return [insertInto("oc", spec, { orIgnore })]
+  if (oc === "1") return [insertInto("oc", spec, { orIgnore, ocCols })]
   return [
-    insertInto("oc", spec, { orIgnore, where: oc }),
+    insertInto("oc", spec, { orIgnore, where: oc, ocCols }),
     insertInto("main", spec, { orIgnore, where: `NOT (${oc})` }),
   ]
 }
@@ -420,28 +419,30 @@ function upsertViewName(spec: TableSpec, upsert: Upsert) {
   return `__kiki_upsert_${spec.name}${upsert.name ? `_${upsert.name}` : ""}`
 }
 
-function upsertInsert(db: "main" | "oc", spec: TableSpec, upsert: Upsert, where: string) {
+function upsertInsert(db: "main" | "oc", spec: TableSpec, upsert: Upsert, where: string, ocCols?: OcColumns) {
   const target = upsert.target.map(q).join(", ")
-  const set = upsert.set.map((column) => `${q(column)} = excluded.${q(column)}`).join(", ")
+  const setColumns = db === "oc" && ocCols ? upsert.set.filter((column) => hasOcColumn(spec, column, ocCols) && spec.columns.includes(column)) : upsert.set
+  const set = setColumns.map((column) => `${q(column)} = excluded.${q(column)}`).join(", ")
   const condition = upsert.where ? ` WHERE ${upsert.where}` : ""
-  const base = insertInto(db, spec, { where }).replace(/;$/, "")
+  const base = insertInto(db, spec, { where, ocCols }).replace(/;$/, "")
+  if (!set) return `${base} ON CONFLICT (${target}) DO NOTHING;`
   return `${base} ON CONFLICT (${target}) DO UPDATE SET ${set}${condition};`
 }
 
-function upsertStatements(spec: TableSpec, upsert: Upsert) {
+function upsertStatements(spec: TableSpec, upsert: Upsert, ocCols?: OcColumns) {
   const view = upsertViewName(spec, upsert)
   const out = [`CREATE TEMP VIEW ${q(view)} AS SELECT ${colList(spec.columns)} FROM main.${q(spec.name)} WHERE 0;`]
   const body: string[] = []
   if (upsert.mainAlways) {
     body.push(upsertInsert("main", spec, upsert, "1"))
     const existsOc = `EXISTS (SELECT 1 FROM oc.${q(spec.name)} AS x WHERE ${pkNewMatch(spec, "x")})`
-    body.push(upsertInsert("oc", spec, upsert, existsOc))
+    body.push(upsertInsert("oc", spec, upsert, existsOc, ocCols))
   } else {
     const oc = routeOc(spec, spec.insert)
     if (oc === "0") body.push(upsertInsert("main", spec, upsert, "1"))
-    else if (oc === "1") body.push(upsertInsert("oc", spec, upsert, "1"))
+    else if (oc === "1") body.push(upsertInsert("oc", spec, upsert, "1", ocCols))
     else {
-      body.push(upsertInsert("oc", spec, upsert, oc))
+      body.push(upsertInsert("oc", spec, upsert, oc, ocCols))
       body.push(upsertInsert("main", spec, upsert, `NOT (${oc})`))
     }
   }
@@ -451,11 +452,17 @@ function upsertStatements(spec: TableSpec, upsert: Upsert) {
   return out
 }
 
-export function tableStatements(spec: TableSpec): string[] {
+export function tableStatements(spec: TableSpec, ocCols?: OcColumns): string[] {
   const table = q(spec.name)
   const out: string[] = []
   const pkMatchesMain = spec.pk.map((column) => `m.${q(column)} = o.${q(column)}`).join(" AND ")
-  const ocColumns = spec.columns.map((column) => `o.${q(column)}`).join(", ")
+  const ocColumns = spec.columns
+    .map((column) => {
+      if (hasOcColumn(spec, column, ocCols)) return `o.${q(column)}`
+      const fallback = spec.fallbacks?.[column] ?? "NULL"
+      return `${fallback} AS ${q(column)}`
+    })
+    .join(", ")
 
   // Main view: main rows first, then oc rows whose primary key is not present in main.
   out.push(
@@ -463,7 +470,7 @@ export function tableStatements(spec: TableSpec): string[] {
   )
 
   // Plain INSERT ... VALUES (no ON CONFLICT in the outer statement).
-  const plain = routeInserts(spec, spec.insert)
+  const plain = routeInserts(spec, spec.insert, { ocCols })
   out.push(
     `CREATE TEMP TRIGGER ${q(`__kiki_insert_${spec.name}`)} INSTEAD OF INSERT ON ${table} BEGIN\n  ${plain.join(
       "\n  ",
@@ -471,13 +478,20 @@ export function tableStatements(spec: TableSpec): string[] {
   )
 
   // UPDATE and DELETE apply to whichever database holds the old row; rows are keyed so both are safe.
-  const updates = (["main", "oc"] as const).map((db) => {
-    const setColumns = spec.columns.filter((column) => !spec.pk.includes(column))
-    const set = setColumns.map((column) => `${q(column)} = NEW.${q(column)}`).join(", ")
+  const updates: string[] = []
+  const mainSet = spec.columns.filter((column) => !spec.pk.includes(column))
+  if (mainSet.length > 0) {
+    const set = mainSet.map((column) => `${q(column)} = NEW.${q(column)}`).join(", ")
     const where = spec.pk.map((column) => `${q(column)} = OLD.${q(column)}`).join(" AND ")
-    return `UPDATE ${db}.${table} SET ${set} WHERE ${where};`
-  })
-  if (spec.columns.some((column) => !spec.pk.includes(column))) {
+    updates.push(`UPDATE main.${table} SET ${set} WHERE ${where};`)
+  }
+  const ocSet = mainSet.filter((column) => hasOcColumn(spec, column, ocCols))
+  if (ocSet.length > 0) {
+    const set = ocSet.map((column) => `${q(column)} = NEW.${q(column)}`).join(", ")
+    const where = spec.pk.map((column) => `${q(column)} = OLD.${q(column)}`).join(" AND ")
+    updates.push(`UPDATE oc.${table} SET ${set} WHERE ${where};`)
+  }
+  if (updates.length > 0) {
     out.push(
       `CREATE TEMP TRIGGER ${q(`__kiki_update_${spec.name}`)} INSTEAD OF UPDATE ON ${table} BEGIN\n  ${updates.join(
         "\n  ",
@@ -499,7 +513,7 @@ export function tableStatements(spec: TableSpec): string[] {
   if (spec.ignore) {
     const view = `__kiki_ignore_${spec.name}`
     out.push(`CREATE TEMP VIEW ${q(view)} AS SELECT ${colList(spec.columns)} FROM main.${table} WHERE 0;`)
-    const ignore = routeInserts(spec, spec.ignore, { orIgnore: true })
+    const ignore = routeInserts(spec, spec.ignore, { orIgnore: true, ocCols })
     out.push(
       `CREATE TEMP TRIGGER ${q(`__kiki_${view}_insert`)} INSTEAD OF INSERT ON ${q(view)} BEGIN\n  ${ignore.join(
         "\n  ",
@@ -507,20 +521,29 @@ export function tableStatements(spec: TableSpec): string[] {
     )
   }
 
-  for (const upsert of spec.upsert ?? []) out.push(...upsertStatements(spec, upsert))
+  for (const upsert of spec.upsert ?? []) out.push(...upsertStatements(spec, upsert, ocCols))
   return out
 }
 
-export function installStatements(names?: readonly string[]) {
-  if (!names) return TABLES.flatMap(tableStatements)
+export function installStatements(names?: readonly string[], ocCols?: OcColumns) {
+  if (!names) return TABLES.flatMap((spec) => tableStatements(spec, ocCols))
   const specs = [...new Set(names)].flatMap((name) => {
     const spec = SHADOWED.get(name)
     return spec ? [spec] : []
   })
-  return specs.flatMap(tableStatements)
+  return specs.flatMap((spec) => tableStatements(spec, ocCols))
 }
 
 const SHADOWED = new Map(TABLES.map((spec) => [spec.name, spec] as const))
+
+/** Columns present in the attached `oc` database per shadowed table (older OpenCode schemas may lack newer columns). */
+export type OcColumns = Readonly<Record<string, ReadonlySet<string>>>
+
+function hasOcColumn(spec: TableSpec, column: string, ocCols?: OcColumns) {
+  if (!ocCols) return true
+  const cols = ocCols[spec.name]
+  return cols ? cols.has(column) : true
+}
 
 function skipQuoted(input: string, index: number) {
   const quote = input[index]!

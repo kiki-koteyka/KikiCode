@@ -269,6 +269,54 @@ describe("KikiSources", () => {
     }
   })
 
+  test("tolerates an older oc database missing newer columns", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kiki-sources-old-"))
+    const mainPath = path.join(dir, "main.db")
+    const ocPath = path.join(dir, "oc.db")
+    const names = ["session_v2", "session_inbox"]
+    const selected = defs.filter((def) => names.includes(def.name))
+    const create = (filename: string, omit: string[] = []) => {
+      const db = new Database(filename)
+      for (const def of selected) {
+        const columns = def.columns.filter((column) => !omit.includes(column))
+        db.run(
+          `CREATE TABLE "${def.name}" (${columns.map((column) => `"${column}"`).join(", ")}, PRIMARY KEY (${def.pk
+            .map((column) => `"${column}"`)
+            .join(", ")}))`,
+        )
+      }
+      db.close()
+    }
+    create(mainPath)
+    create(ocPath, ["wake_on_restart"])
+    const db = new Database(mainPath)
+    try {
+      db.run(KikiSources.attachStatement(ocPath))
+      const ocCols = Object.fromEntries(
+        selected.map((def) => {
+          const info = db.query(`PRAGMA oc.table_info(${def.name})`).all() as { name: string }[]
+          return [def.name, new Set(info.map((row) => row.name))]
+        }),
+      )
+      for (const statement of KikiSources.installStatements(names, ocCols)) db.run(statement)
+      db.run(`INSERT INTO oc.session_v2 ("id", "project_id", "slug", "directory", "version") VALUES ('ses_oc', 'p', 's', 'C:/work', '2.5.1')`)
+
+      const ocInbox = { id: "in_oc", session_id: "ses_oc", type: "user", payload: "{}", delivery: "steer", wake_on_restart: 1, enqueued_seq: 1 }
+      insert(db, "session_inbox", ocInbox, " on conflict do nothing returning \"id\"")
+      expect(count(db, "oc", "session_inbox")).toBe(1)
+      expect(count(db, "main", "session_inbox")).toBe(0)
+      expect((db.query(`SELECT "wake_on_restart" AS w FROM "session_inbox" WHERE "id" = 'in_oc'`).get() as { w: number }).w).toBe(0)
+
+      const mainInbox = { id: "in_kc", session_id: "ses_kc", type: "user", payload: "{}", delivery: "steer", wake_on_restart: 1, enqueued_seq: 1 }
+      insert(db, "session_inbox", mainInbox, " on conflict do nothing returning \"id\"")
+      expect(count(db, "main", "session_inbox")).toBe(1)
+      expect((db.query(`SELECT "wake_on_restart" AS w FROM "session_inbox" WHERE "id" = 'in_kc'`).get() as { w: number }).w).toBe(1)
+    } finally {
+      db.close()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   test("rewriteQuery drops parameters that lived in the conflict clause", () => {
     const input = `insert into "project" ("id", "worktree", "vcs", "time_created", "time_updated") values (?, ?, ?, ?, ?) on conflict ("id") do update set "vcs" = ?, "time_updated" = ? where "project"."vcs" is not ? returning "id"`
     const result = KikiSources.rewriteQuery(input, ["p1", "C:/w", "git", 1, 2, "git", 3, null])
