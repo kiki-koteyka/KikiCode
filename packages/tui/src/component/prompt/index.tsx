@@ -50,6 +50,7 @@ import {
 } from "./draft-stash"
 import { usePromptRestore } from "../../prompt/restore"
 import { Skill } from "@opencode/schema/skill"
+import { KikiAgentSuggest } from "@opencode/util/kiki-agent-suggest"
 import { KikiPrompt } from "@opencode/util/kiki-prompt"
 import { computePromptTraits } from "../../prompt/traits"
 import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
@@ -1847,11 +1848,17 @@ export function Prompt(props: PromptProps) {
   const isKikiAgentId = (id: string | undefined) => typeof id === "string" && id.toLowerCase() === "kiki"
   let autoJbPrevAgent: string | null = null
   let autoJbLast: boolean | undefined
+  let autoJbSelectedId: string | null = null
+  let autoJbModelKey: string | null = null
   let autoJbNeedsAgent = false
   createEffect(() => {
     const enabled = kikiAuto()
     const agents = data.location.agent.list(currentLocation.ref ?? data.location.default()) ?? []
     const current = local.agent.current()
+    const model = local.model.current()
+    const modelKey = model ? `${model.providerID}/${model.modelID}` : null
+    const autoSelected = (id: string | undefined) =>
+      typeof id === "string" && !!autoJbSelectedId && id.toLowerCase() === autoJbSelectedId.toLowerCase()
     if (autoJbLast === undefined) {
       autoJbLast = enabled
       if (enabled) autoJbNeedsAgent = true
@@ -1861,7 +1868,7 @@ export function Prompt(props: PromptProps) {
         autoJbNeedsAgent = true
       } else {
         autoJbNeedsAgent = false
-        if (isKikiAgentId(current?.id)) {
+        if (isKikiAgentId(current?.id) || autoSelected(current?.id)) {
           const target =
             autoJbPrevAgent && agents.some((agent) => agent.id === autoJbPrevAgent)
               ? autoJbPrevAgent
@@ -1869,17 +1876,24 @@ export function Prompt(props: PromptProps) {
           if (target) local.agent.set(target)
         }
         autoJbPrevAgent = null
+        autoJbSelectedId = null
+        autoJbModelKey = null
       }
     }
-    if (!autoJbNeedsAgent || !enabled) return
-    const kiki =
-      agents.find((agent) => agent.mode !== "subagent" && agent.id.toLowerCase() === "kiki") ??
-      agents.find((agent) => agent.mode !== "subagent" && (agent.name ?? "").toLowerCase() === "kiki")
-    if (!kiki) return
-    if (current && !isKikiAgentId(current.id) && autoJbPrevAgent === null) autoJbPrevAgent = current.id
-    const shouldSet = !isKikiAgentId(current?.id)
+    if (!enabled) return
+    // Follow the model when Auto JB itself chose the current agent; manual picks stay put.
+    if (!autoJbNeedsAgent && modelKey && modelKey !== autoJbModelKey && autoSelected(current?.id)) {
+      autoJbNeedsAgent = true
+    }
+    if (!autoJbNeedsAgent) return
+    const pick = KikiAgentSuggest.autoJbAgent(agents, model)
+    if (!pick) return
+    if (current && !isKikiAgentId(current.id) && !autoSelected(current.id) && autoJbPrevAgent === null)
+      autoJbPrevAgent = current.id
     autoJbNeedsAgent = false
-    if (shouldSet) local.agent.set(kiki.id)
+    autoJbSelectedId = pick.agent.id
+    autoJbModelKey = modelKey
+    if (current?.id !== pick.agent.id) local.agent.set(pick.agent.id)
   })
   onMount(() => {
     refreshKikiAuto()

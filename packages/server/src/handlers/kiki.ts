@@ -5,8 +5,10 @@
 // read/write the same small JSON state files under <config>/kiki. They sit
 // behind the server's normal authorization layer like every other route.
 
+import { Agent } from "@opencode/core/agent"
 import { Database } from "@opencode/core/database/database"
 import { KikiAgents } from "@opencode/util/kiki-agents"
+import { KikiAgentSuggest } from "@opencode/util/kiki-agent-suggest"
 import { KikiAppearance } from "@opencode/util/kiki-appearance"
 import { KikiJailbreaks } from "@opencode/util/kiki-jailbreaks"
 import { KikiMigrate } from "@opencode/util/kiki-migrate"
@@ -49,6 +51,7 @@ const objectBody = (request: { json: Effect.Effect<unknown, unknown> }) =>
 export const KikiLayer = HttpRouter.use((router) =>
   Effect.gen(function* () {
     yield* router.add("OPTIONS", "/_kiki/prompt", preflight)
+    yield* router.add("OPTIONS", "/_kiki/agent", preflight)
     yield* router.add("OPTIONS", "/_kiki/agents", preflight)
     yield* router.add("OPTIONS", "/_kiki/agents/remove", preflight)
     yield* router.add("OPTIONS", "/_kiki/agents/builtin", preflight)
@@ -209,6 +212,32 @@ export const KikiLayer = HttpRouter.use((router) =>
       "POST",
       "/_kiki/jailbreaks/clear",
       Effect.sync(() => json({ ok: true, ...KikiJailbreaks.clear() })),
+    )
+
+    yield* router.add(
+      "GET",
+      "/_kiki/agent",
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest
+        const url = new URL(request.url, "http://localhost")
+        const provider = url.searchParams.get("provider") || undefined
+        const model = url.searchParams.get("model") || undefined
+        const agents = yield* Agent.Service.use((service) => service.list())
+        const pick = KikiAgentSuggest.autoJbAgent(agents, { providerID: provider, modelID: model })
+        return json({
+          ok: true,
+          provider: provider ?? null,
+          model: model ?? null,
+          agent: pick
+            ? {
+                id: pick.agent.id,
+                name: pick.agent.name || pick.agent.id,
+                score: pick.score,
+                matched: pick.matched,
+              }
+            : null,
+        })
+      }),
     )
 
     yield* router.add(

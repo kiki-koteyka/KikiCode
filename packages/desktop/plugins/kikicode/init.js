@@ -35,13 +35,15 @@ module.exports = plugin.defineWindow((ctx) => {
     let autoJbPrevAgent = null;
     let autoJbInitialAgentDone = false;
     let autoJbPending = false;
+    let autoJbSelectedId = null;
+    let autoJbModelKey = null;
     let restorePending = false;
+    let restoreFromId = null;
     let restoreTarget = null;
     let agentSeq = 0;
     let selectLoopRunning = false;
     let restoreLoopRunning = false;
-    let kikiAgentId = null;
-    let kikiAgentLookup = null;
+    let modelWatchRunning = false;
     const loaded = { prompt: false, appearance: false, upstream: false, jailbreaks: false, agents: false, migrate: false };
     let loadAttempts = 0;
 
@@ -167,7 +169,7 @@ module.exports = plugin.defineWindow((ctx) => {
         if (prompt.enabled && !autoJbInitialAgentDone) {
             autoJbInitialAgentDone = true;
             autoJbPending = true;
-            task.spawn(ensureKikiAgentSelected);
+            task.spawn(ensureAutoJbAgentSelected);
         }
     }
 
@@ -177,69 +179,93 @@ module.exports = plugin.defineWindow((ctx) => {
     function composerAgent() {
         try { return Composer != null && Composer.Agent != null ? Composer.Agent() : null; } catch { return null; }
     }
+    function composerModel() {
+        try { return Composer != null && Composer.Model != null ? Composer.Model() : null; } catch { return null; }
+    }
+    function modelKeyOf(model) {
+        if (!model || typeof model.providerId !== "string" || typeof model.modelId !== "string") return null;
+        return model.providerId + "/" + model.modelId;
+    }
     function isKikiAgent(name) {
         return typeof name === "string" && name.toLowerCase() === "kiki";
     }
-    function kikiAgentCandidates() {
-        const out = [];
-        const push = (value) => { if (typeof value === "string" && value && out.indexOf(value) < 0) out.push(value); };
-        push(kikiAgentId);
-        push("kiki");
-        push("Kiki");
-        return out;
+    function isAutoJbAgent(name) {
+        return typeof name === "string" && !!autoJbSelectedId && name.toLowerCase() === autoJbSelectedId.toLowerCase();
     }
-    function lookupKikiAgentId() {
-        if (kikiAgentId) return Promise.resolve(kikiAgentId);
-        if (kikiAgentLookup) return kikiAgentLookup;
-        const lookup = (async () => {
-            try {
-                const res = await Server.RequestAsync("GET", "/api/agent", null, { timeout: 10 });
-                const json = res && res.json;
-                const list = json && Array.isArray(json.data) ? json.data : Array.isArray(json) ? json : [];
-                const found = list.find((item) => item && typeof item.id === "string" && item.id.toLowerCase() === "kiki");
-                if (found) kikiAgentId = found.id;
-            } catch { }
-            return kikiAgentId;
-        })();
-        kikiAgentLookup = lookup;
-        const clear = () => { if (kikiAgentLookup === lookup) kikiAgentLookup = null; };
-        lookup.then(clear, clear);
-        return lookup;
+    async function resolveAutoJbAgent(model) {
+        const res = await Server.RequestAsync(
+            "GET",
+            "/_kiki/agent?provider=" + encodeURIComponent(model.providerId) + "&model=" + encodeURIComponent(model.modelId),
+            null,
+            { timeout: 10 }
+        );
+        const json = res && res.json;
+        const agent = json && json.agent;
+        if (!agent || typeof agent.id !== "string" || !agent.id) return null;
+        return { id: agent.id, matched: agent.matched === true };
     }
-    async function ensureKikiAgentSelected() {
+    async function ensureAutoJbAgentSelected() {
         if (disposed || selectLoopRunning || !prompt.enabled || !autoJbPending) return;
         selectLoopRunning = true;
         const seq = agentSeq;
         let attempts = 0;
+        let target = null;
+        let targetKey = null;
+        let lastResolve = -10;
         try {
             while (!disposed && seq === agentSeq && prompt.enabled && autoJbPending && attempts < 300) {
                 const current = composerAgent();
-                if (isKikiAgent(current)) {
-                    autoJbPending = false;
-                    return;
-                }
-                if (current && autoJbPrevAgent === null) autoJbPrevAgent = current;
-                let accepted = false;
-                if (composerActive()) {
-                    const candidates = kikiAgentCandidates();
-                    if (!kikiAgentId) {
-                        const found = await lookupKikiAgentId();
-                        if (found && candidates.indexOf(found) < 0) candidates.unshift(found);
+                const model = composerModel();
+                const key = modelKeyOf(model);
+                if (key !== targetKey || (!target && attempts - lastResolve >= 5)) {
+                    targetKey = key;
+                    lastResolve = attempts;
+                    target = null;
+                    if (key && composerActive()) {
+                        try { target = await resolveAutoJbAgent(model); } catch { target = null; }
                     }
-                    try {
-                        if (Composer.SetAgent != null) {
-                            for (const candidate of candidates) {
-                                if (Composer.SetAgent(candidate) === true) { accepted = true; break; }
-                            }
-                        }
-                    } catch { accepted = false; }
+                }
+                if (target) {
+                    autoJbModelKey = key;
+                    if (current && autoJbPrevAgent === null && !isKikiAgent(current) && !isAutoJbAgent(current)) {
+                        autoJbPrevAgent = current;
+                    }
+                    if (typeof current === "string" && current.toLowerCase() === target.id.toLowerCase()) {
+                        autoJbSelectedId = target.id;
+                        autoJbPending = false;
+                        return;
+                    }
+                    if (composerActive()) {
+                        try {
+                            if (Composer.SetAgent != null) Composer.SetAgent(target.id);
+                        } catch { }
+                    }
                 }
                 attempts++;
-                await task.wait(accepted ? 0.35 : attempts < 20 ? 0.5 : attempts < 60 ? 1 : 2);
+                await task.wait(attempts < 20 ? 0.5 : attempts < 60 ? 1 : 2);
             }
         } finally {
             selectLoopRunning = false;
-            if (!disposed && seq !== agentSeq && prompt.enabled && autoJbPending) task.spawn(ensureKikiAgentSelected);
+            if (!disposed && seq !== agentSeq && prompt.enabled && autoJbPending) task.spawn(ensureAutoJbAgentSelected);
+        }
+    }
+    async function watchAutoJbModel() {
+        if (disposed || modelWatchRunning) return;
+        modelWatchRunning = true;
+        try {
+            while (!disposed) {
+                if (prompt.enabled && !autoJbPending && autoJbInitialAgentDone) {
+                    const model = composerModel();
+                    const key = modelKeyOf(model);
+                    if (key && key !== autoJbModelKey && isAutoJbAgent(composerAgent())) {
+                        autoJbPending = true;
+                        task.spawn(ensureAutoJbAgentSelected);
+                    }
+                }
+                await task.wait(prompt.enabled ? 1.5 : 3);
+            }
+        } finally {
+            modelWatchRunning = false;
         }
     }
     async function ensureAgentRestored() {
@@ -250,7 +276,10 @@ module.exports = plugin.defineWindow((ctx) => {
         try {
             while (!disposed && seq === agentSeq && !prompt.enabled && restorePending && attempts < 300) {
                 const current = composerAgent();
-                if (!isKikiAgent(current)) {
+                const ours =
+                    isKikiAgent(current) ||
+                    (!!restoreFromId && typeof current === "string" && current.toLowerCase() === restoreFromId.toLowerCase());
+                if (!ours) {
                     restorePending = false;
                     return;
                 }
@@ -281,20 +310,24 @@ module.exports = plugin.defineWindow((ctx) => {
         if (enabled) {
             autoJbPending = true;
             restorePending = false;
-            task.spawn(ensureKikiAgentSelected);
+            task.spawn(ensureAutoJbAgentSelected);
             return;
         }
         autoJbPending = false;
         const current = composerAgent();
-        if (isKikiAgent(current)) {
+        if (isKikiAgent(current) || isAutoJbAgent(current)) {
             restoreTarget = autoJbPrevAgent || "build";
+            restoreFromId = autoJbSelectedId;
             restorePending = true;
             task.spawn(ensureAgentRestored);
         } else {
             restorePending = false;
+            restoreFromId = null;
             restoreTarget = null;
         }
         autoJbPrevAgent = null;
+        autoJbSelectedId = null;
+        autoJbModelKey = null;
     }
 
     async function loadPrompt() {
@@ -741,7 +774,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ui.button({ key: "kikicode-prompt-retry", text: "Retry", variant: "neutral", onPress: () => { updatePrompt({ status: "loading", error: null }); task.spawn(loadPrompt); } })));
             return rows;
         }
-        rows.push(ui.settingsRow({ id: "kikicode-auto-jb", title: "Auto JB", description: prompt.status === "loading" ? "Loading prompt engine…" : "Select the Kiki agent in the composer (left of the model)." },
+        rows.push(ui.settingsRow({ id: "kikicode-auto-jb", title: "Auto JB", description: prompt.status === "loading" ? "Loading prompt engine…" : "Select the model-matched agent in the composer (Kiki when none matches)." },
             ui.switch({ key: "kikicode-auto-jb-switch", label: "Auto JB", checked: prompt.enabled, disabled: prompt.status !== "ready",
                 onChange: (e) => toggleAutoJB(e != null && e.checked === true) })));
         rows.push(ui.settingsRow({ id: "kikicode-global-profile", title: "Global profile", description: "Always applied first in every request." },
@@ -1157,7 +1190,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ? `Could not reach prompt service: ${prompt.error || "unknown"}`
                 : prompt.status === "loading"
                     ? "Loading prompt engine…"
-                    : "Select the Kiki agent in the composer (left of the model).",
+                    : "Select the model-matched agent in the composer (Kiki when none matches).",
             { key: "kikicode-card-desc", size: 11, color: "text-weak" }
         ));
         rows.push(ui.col({ key: "kikicode-card-global", w: "full", gap: 4 }, [
@@ -1253,7 +1286,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // ---------- settings page ----------
     const entries = [
-        { id: "kikicode-auto-jb", title: "Auto JB", description: "Select the Kiki agent in the composer", keywords: "kikicode prompt jailbreak" },
+        { id: "kikicode-auto-jb", title: "Auto JB", description: "Select the model-matched agent in the composer", keywords: "kikicode prompt jailbreak" },
         { id: "kikicode-global-profile", title: "Global profile", description: "Profile always applied first" },
         { id: "kikicode-model-profile", title: "Model profile", description: "Auto, none, or a fixed profile" },
         { id: "kikicode-resolved", title: "Resolved", description: "Resolved profiles and text length" },
@@ -1284,4 +1317,5 @@ module.exports = plugin.defineWindow((ctx) => {
     ctx.Disposing.Connect(() => { disposed = true; });
 
     task.spawn(loadAll);
+    task.spawn(watchAutoJbModel);
 });

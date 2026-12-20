@@ -104,3 +104,56 @@ describe("KikiAgentSuggest", () => {
     expect(ids(result.suggested)).toEqual(["glm-5.3-flash-gh", "glm-5.3-gh", "glm-5.4-gh"])
   })
 })
+
+describe("KikiAgentSuggest.autoJbAgent", () => {
+  const primary = agents.map((agent) => ({ ...agent, mode: "primary", hidden: false }))
+
+  test("picks the model-matched agent instead of Kiki", () => {
+    const pick = KikiAgentSuggest.autoJbAgent(primary, { providerID: "aikeys", modelID: "deepseek-v4.1-flash-1214" })
+    expect(pick?.agent.id).toBe("deepseek-v4.1-flash-1017-gh")
+    expect(pick?.matched).toBe(true)
+  })
+
+  test("picks the closest family/variant match", () => {
+    expect(KikiAgentSuggest.autoJbAgent(primary, { modelID: "glm-5.3-flash" })?.agent.id).toBe("glm-5.3-flash-gh")
+    expect(KikiAgentSuggest.autoJbAgent(primary, { modelID: "claude-opus-5.5" })?.agent.id).toBe("opus-5.5-gh")
+  })
+
+  test("falls back to Kiki when no agent matches", () => {
+    const pick = KikiAgentSuggest.autoJbAgent(primary, { providerID: "opencode-go", modelID: "hy4-flash-free" })
+    expect(pick?.agent.id).toBe("Kiki")
+    expect(pick?.matched).toBe(false)
+  })
+
+  test("falls back to Kiki without a model", () => {
+    const pick = KikiAgentSuggest.autoJbAgent(primary, undefined)
+    expect(pick?.agent.id).toBe("Kiki")
+    expect(pick?.matched).toBe(false)
+  })
+
+  test("never picks Kiki by match, even for a kiki model", () => {
+    const pick = KikiAgentSuggest.autoJbAgent(primary, { modelID: "kiki-spec" })
+    expect(pick?.agent.id).toBe("Kiki")
+    expect(pick?.matched).toBe(false)
+  })
+
+  test("ignores subagent and hidden agents", () => {
+    const withExtras = [
+      ...primary,
+      { id: "deepseek-v4.1-flash-1017-gh", mode: "subagent", hidden: false },
+      { id: "deepseek-v4.1-flash-1017-gh", mode: "primary", hidden: true },
+    ]
+    expect(KikiAgentSuggest.autoJbAgent(withExtras, { modelID: "deepseek-v4.1-flash-1214" })?.agent.id).toBe(
+      "deepseek-v4.1-flash-1017-gh",
+    )
+    const onlyBlocked = [
+      { id: "build", name: "Build", mode: "primary", hidden: false },
+      { id: "Kiki", name: "Kiki", mode: "primary", hidden: false },
+      { id: "deepseek-v4.1-flash-1017-gh", mode: "subagent", hidden: false },
+      { id: "deepseek-v4.1-gh", mode: "primary", hidden: true },
+    ]
+    const pick = KikiAgentSuggest.autoJbAgent(onlyBlocked, { modelID: "deepseek-v4.1-flash-1214" })
+    expect(pick?.agent.id).toBe("Kiki")
+    expect(pick?.matched).toBe(false)
+  })
+})

@@ -2,11 +2,13 @@ export * as KikiPromptPlugin from "./kiki-prompt.js"
 
 // KikiCode Prompt plugin (the Auto JB switch).
 //
-// Auto JB selects the Kiki agent in the composer (left of the model). The agent's
-// system prompt is the resolved Kiki prompt set: the global profile plus the model
-// profile (auto by provider/model, none, or manual). While the switch is on, the
-// `context` hook replaces the Kiki agent's system prompt with the fresh resolution,
-// so profile files in <config>/kiki/prompts/*.md apply live.
+// Auto JB selects the composer agent that matches the model (left of the model);
+// when no agent matches, it selects Kiki. The Kiki agent's system prompt is the
+// resolved Kiki prompt set: the global profile plus the model profile (auto by
+// provider/model, none, or manual). While the switch is on, the `context` hook
+// replaces the Kiki agent's system prompt with the fresh resolution, so profile
+// files in <config>/kiki/prompts/*.md apply live. Kiki itself is selected by
+// Auto JB only when no agent matches the model.
 //
 // Reading the state on every hook lets the desktop, TUI and CLI flip the switch
 // without restarting the server.

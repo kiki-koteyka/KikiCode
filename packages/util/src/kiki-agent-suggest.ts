@@ -15,6 +15,8 @@ export type AgentModelRef =
 export type AgentLike = {
   id: string
   name?: string
+  mode?: string
+  hidden?: boolean
   model?: AgentModelRef
 }
 
@@ -189,6 +191,39 @@ export function scoreAgent<T extends AgentLike>(agent: T, model: ModelLike | und
 
 export function isKikiAgent(agent: AgentLike) {
   return agent.id.toLowerCase() === PINNED_ID || (agent.name?.toLowerCase() ?? "") === PINNED_ID
+}
+
+/** Whether an agent can be chosen as the composer's primary agent. */
+export function isSelectableAgent(agent: AgentLike) {
+  return agent.mode !== "subagent" && agent.hidden !== true
+}
+
+export type AutoJbPick<T extends AgentLike = AgentLike> = {
+  agent: T
+  score: number
+  /** True when the agent was chosen by matching the model; false for the Kiki fallback. */
+  matched: boolean
+}
+
+/**
+ * Picks the agent Auto JB selects for a model: the closest model-matching primary agent, or Kiki when
+ * no agent matches (or no model is known). Kiki itself is never chosen by a match; it stays available
+ * for manual selection.
+ */
+export function autoJbAgent<T extends AgentLike>(
+  agents: readonly T[],
+  model: ModelLike | undefined,
+): AutoJbPick<T> | undefined {
+  const selectable = agents.filter(isSelectableAgent)
+  let best: { agent: T; score: number } | undefined
+  for (const agent of selectable) {
+    if (isKikiAgent(agent)) continue
+    const score = scoreAgent(agent, model)
+    if (score > 0 && (!best || score > best.score)) best = { agent, score }
+  }
+  if (best) return { agent: best.agent, score: best.score, matched: true }
+  const kiki = selectable.find((agent) => isKikiAgent(agent))
+  return kiki ? { agent: kiki, score: 0, matched: false } : undefined
 }
 
 /**
