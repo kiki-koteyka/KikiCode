@@ -1850,7 +1850,7 @@ export function Prompt(props: PromptProps) {
   let autoJbNeedsAgent = false
   createEffect(() => {
     const enabled = kikiAuto()
-    const agents = local.agent.list()
+    const agents = data.location.agent.list(currentLocation.ref ?? data.location.default()) ?? []
     const current = local.agent.current()
     if (autoJbLast === undefined) {
       autoJbLast = enabled
@@ -1865,7 +1865,7 @@ export function Prompt(props: PromptProps) {
           const target =
             autoJbPrevAgent && agents.some((agent) => agent.id === autoJbPrevAgent)
               ? autoJbPrevAgent
-              : agents.find((agent) => !isKikiAgentId(agent.id))?.id
+              : agents.find((agent) => agent.mode !== "subagent" && !isKikiAgentId(agent.id))?.id
           if (target) local.agent.set(target)
         }
         autoJbPrevAgent = null
@@ -1873,8 +1873,8 @@ export function Prompt(props: PromptProps) {
     }
     if (!autoJbNeedsAgent || !enabled) return
     const kiki =
-      agents.find((agent) => agent.id.toLowerCase() === "kiki") ??
-      agents.find((agent) => (agent.name ?? "").toLowerCase() === "kiki")
+      agents.find((agent) => agent.mode !== "subagent" && agent.id.toLowerCase() === "kiki") ??
+      agents.find((agent) => agent.mode !== "subagent" && (agent.name ?? "").toLowerCase() === "kiki")
     if (!kiki) return
     if (current && !isKikiAgentId(current.id) && autoJbPrevAgent === null) autoJbPrevAgent = current.id
     const shouldSet = !isKikiAgentId(current?.id)

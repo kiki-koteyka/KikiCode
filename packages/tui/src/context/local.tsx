@@ -115,7 +115,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           return primaryAgents().find((agent) => agent.id === selected) ?? agents().at(0)
         },
         set(id: string) {
-          if (!agents().some((agent) => agent.id === id))
+          if (!primaryAgents().some((agent) => agent.id === id))
             return toast.show({
               variant: "warning",
               message: `Agent not found: ${id}`,
