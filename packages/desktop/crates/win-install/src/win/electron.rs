@@ -1,4 +1,4 @@
-//! Migrate per-user Electron installs (`OpenCode` and `OpenCode Dev`) from
+//! Migrate per-user KikiCode Electron installs (`KikiCode` and `KikiCode Dev`) from
 //! `packages/desktop/resources/windows/installer.nsh`.
 
 use std::{
@@ -31,15 +31,15 @@ pub(super) struct ChannelSpec {
 pub(super) const CHANNELS: &[ChannelSpec] = &[
     ChannelSpec {
         app_id: STABLE_ID,
-        exe: "OpenCode.exe",
-        uninstaller: "Uninstall OpenCode.exe",
-        guid: "d074f30d-5f88-5885-b075-be1348cc7676",
+        exe: "KikiCode.exe",
+        uninstaller: "Uninstall KikiCode.exe",
+        guid: "07d06e8b-50c2-571c-9f87-82d1a66d74bb",
     },
     ChannelSpec {
         app_id: DEV_ID,
-        exe: "OpenCode Dev.exe",
-        uninstaller: "Uninstall OpenCode Dev.exe",
-        guid: "b82a3793-6cb8-5d2a-9ed8-4e6f2297ac4b",
+        exe: "KikiCode Dev.exe",
+        uninstaller: "Uninstall KikiCode Dev.exe",
+        guid: "aaffb867-1ef4-56ff-87b7-00006801fd18",
     },
 ];
 
