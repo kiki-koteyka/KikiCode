@@ -7,6 +7,7 @@
 
 import { Agent } from "@opencode/core/agent"
 import { Database } from "@opencode/core/database/database"
+import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { KikiAgents } from "@opencode/util/kiki-agents"
 import { KikiAgentSuggest } from "@opencode/util/kiki-agent-suggest"
 import { KikiAppearance } from "@opencode/util/kiki-appearance"
@@ -16,6 +17,7 @@ import { KikiPrompt } from "@opencode/util/kiki-prompt"
 import { KikiUpstream } from "@opencode/util/kiki-upstream"
 import { Effect } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { requestRef } from "../location"
 
 const PREFLIGHT_HEADERS = {
   "access-control-allow-methods": "GET, POST, OPTIONS",
@@ -222,7 +224,13 @@ export const KikiLayer = HttpRouter.use((router) =>
         const url = new URL(request.url, "http://localhost")
         const provider = url.searchParams.get("provider") || undefined
         const model = url.searchParams.get("model") || undefined
-        const agents = yield* Agent.Service.use((service) => service.list())
+        // Agent is a location service; plain router handlers resolve it through the location map.
+        const locations = yield* LocationServiceMap.Service
+        const agents = yield* Effect.scoped(
+          locations.contextEffect(requestRef(request)).pipe(
+            Effect.flatMap((services) => Agent.Service.use((service) => service.list()).pipe(Effect.provide(services))),
+          ),
+        ).pipe(Effect.catch(() => Effect.succeed([] as Agent.Info[])))
         const pick = KikiAgentSuggest.autoJbAgent(agents, { providerID: provider, modelID: model })
         return json({
           ok: true,

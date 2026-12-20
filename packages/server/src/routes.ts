@@ -254,6 +254,7 @@ function makeRoutes(
             PluginUpdate.Service,
             Project.Service,
             WellKnown.Service,
+            LocationServiceMap.Service,
           )(context),
         ),
         ServerInfo.layer(serviceURLs, Context.get(context, Global.Service).tmp, options.app),
