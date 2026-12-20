@@ -421,7 +421,7 @@ impl binding::Service for ComposerServiceHost {
 
     fn set_agent(&self, _ctx: &mut HostCtx<'_>, agent: String) -> JsResult<bool> {
         let exists = with_app("Composer.SetAgent", |app| {
-            Ok(app.composer_ext.pickers.catalog.agents.iter().any(|a| a == &agent))
+            Ok(composer_editable(app) && app.composer_ext.pickers.catalog.agents.iter().any(|a| a == &agent))
         })?;
         if !exists {
             return Ok(false);

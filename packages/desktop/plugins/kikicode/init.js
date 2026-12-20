@@ -34,6 +34,14 @@ module.exports = plugin.defineWindow((ctx) => {
     let disposed = false;
     let autoJbPrevAgent = null;
     let autoJbInitialAgentDone = false;
+    let autoJbPending = false;
+    let restorePending = false;
+    let restoreTarget = null;
+    let agentSeq = 0;
+    let selectLoopRunning = false;
+    let restoreLoopRunning = false;
+    let kikiAgentId = null;
+    let kikiAgentLookup = null;
     const loaded = { prompt: false, appearance: false, upstream: false, jailbreaks: false, agents: false, migrate: false };
     let loadAttempts = 0;
 
@@ -130,9 +138,9 @@ module.exports = plugin.defineWindow((ctx) => {
 
     function errorText(error) { return error instanceof Error ? error.message : String(error); }
 
-    async function request(method, path, body) {
+    async function request(method, path, body, timeout) {
         if (!Server.IsLive()) throw new Error("Server not connected");
-        const res = await Server.RequestAsync(method, path, body, { timeout: 20 });
+        const res = await Server.RequestAsync(method, path, body, { timeout: timeout || 20 });
         const json = res && res.json;
         if (!res || !res.ok || (json && json.ok === false)) {
             throw new Error(json && json.error ? String(json.error) : `HTTP ${res ? res.status : "?"}`);
@@ -158,7 +166,8 @@ module.exports = plugin.defineWindow((ctx) => {
         });
         if (prompt.enabled && !autoJbInitialAgentDone) {
             autoJbInitialAgentDone = true;
-            selectKikiAgent(0);
+            autoJbPending = true;
+            task.spawn(ensureKikiAgentSelected);
         }
     }
 
@@ -168,30 +177,124 @@ module.exports = plugin.defineWindow((ctx) => {
     function composerAgent() {
         try { return Composer != null && Composer.Agent != null ? Composer.Agent() : null; } catch { return null; }
     }
-    function selectKikiAgent(attempts) {
-        if (disposed || !prompt.enabled) return;
-        if (!composerActive()) {
-            if ((attempts || 0) < 20) task.delay(0.5, () => { if (!disposed && prompt.enabled && !composerActive()) selectKikiAgent((attempts || 0) + 1); });
-            return;
-        }
-        const current = composerAgent();
-        if (current === "kiki") return;
-        if (current && autoJbPrevAgent === null) autoJbPrevAgent = current;
-        let ok = false;
-        try { ok = Composer.SetAgent != null && Composer.SetAgent("kiki") === true; } catch { ok = false; }
-        if (!ok && (attempts || 0) < 20) {
-            task.delay(0.5, () => { if (!disposed && prompt.enabled) selectKikiAgent((attempts || 0) + 1); });
+    function isKikiAgent(name) {
+        return typeof name === "string" && name.toLowerCase() === "kiki";
+    }
+    function kikiAgentCandidates() {
+        const out = [];
+        const push = (value) => { if (typeof value === "string" && value && out.indexOf(value) < 0) out.push(value); };
+        push(kikiAgentId);
+        push("kiki");
+        push("Kiki");
+        return out;
+    }
+    function lookupKikiAgentId() {
+        if (kikiAgentId) return Promise.resolve(kikiAgentId);
+        if (kikiAgentLookup) return kikiAgentLookup;
+        const lookup = (async () => {
+            try {
+                const res = await Server.RequestAsync("GET", "/api/agent", null, { timeout: 10 });
+                const json = res && res.json;
+                const list = json && Array.isArray(json.data) ? json.data : Array.isArray(json) ? json : [];
+                const found = list.find((item) => item && typeof item.id === "string" && item.id.toLowerCase() === "kiki");
+                if (found) kikiAgentId = found.id;
+            } catch { }
+            return kikiAgentId;
+        })();
+        kikiAgentLookup = lookup;
+        const clear = () => { if (kikiAgentLookup === lookup) kikiAgentLookup = null; };
+        lookup.then(clear, clear);
+        return lookup;
+    }
+    async function ensureKikiAgentSelected() {
+        if (disposed || selectLoopRunning || !prompt.enabled || !autoJbPending) return;
+        selectLoopRunning = true;
+        const seq = agentSeq;
+        let attempts = 0;
+        try {
+            while (!disposed && seq === agentSeq && prompt.enabled && autoJbPending && attempts < 300) {
+                const current = composerAgent();
+                if (isKikiAgent(current)) {
+                    autoJbPending = false;
+                    return;
+                }
+                if (current && autoJbPrevAgent === null) autoJbPrevAgent = current;
+                let accepted = false;
+                if (composerActive()) {
+                    const candidates = kikiAgentCandidates();
+                    if (!kikiAgentId) {
+                        const found = await lookupKikiAgentId();
+                        if (found && candidates.indexOf(found) < 0) candidates.unshift(found);
+                    }
+                    try {
+                        if (Composer.SetAgent != null) {
+                            for (const candidate of candidates) {
+                                if (Composer.SetAgent(candidate) === true) { accepted = true; break; }
+                            }
+                        }
+                    } catch { accepted = false; }
+                }
+                attempts++;
+                await task.wait(accepted ? 0.35 : attempts < 20 ? 0.5 : attempts < 60 ? 1 : 2);
+            }
+        } finally {
+            selectLoopRunning = false;
+            if (!disposed && seq !== agentSeq && prompt.enabled && autoJbPending) task.spawn(ensureKikiAgentSelected);
         }
     }
-    function restoreAgentAfterAutoJB() {
-        if (composerActive() && composerAgent() === "kiki") {
-            try { if (Composer.SetAgent != null) Composer.SetAgent(autoJbPrevAgent || "build"); } catch { }
+    async function ensureAgentRestored() {
+        if (disposed || restoreLoopRunning || prompt.enabled || !restorePending) return;
+        restoreLoopRunning = true;
+        const seq = agentSeq;
+        let attempts = 0;
+        try {
+            while (!disposed && seq === agentSeq && !prompt.enabled && restorePending && attempts < 300) {
+                const current = composerAgent();
+                if (!isKikiAgent(current)) {
+                    restorePending = false;
+                    return;
+                }
+                let accepted = false;
+                if (composerActive()) {
+                    const targets = [];
+                    if (restoreTarget) targets.push(restoreTarget);
+                    if (targets.indexOf("build") < 0) targets.push("build");
+                    try {
+                        if (Composer.SetAgent != null) {
+                            for (const candidate of targets) {
+                                if (Composer.SetAgent(candidate) === true) { accepted = true; break; }
+                            }
+                        }
+                    } catch { accepted = false; }
+                }
+                attempts++;
+                await task.wait(accepted ? 0.35 : attempts < 20 ? 0.5 : attempts < 60 ? 1 : 2);
+            }
+        } finally {
+            restoreLoopRunning = false;
+            if (!disposed && seq !== agentSeq && !prompt.enabled && restorePending) task.spawn(ensureAgentRestored);
         }
-        autoJbPrevAgent = null;
     }
     function applyAutoJBAgent(enabled) {
-        if (enabled) selectKikiAgent(0);
-        else restoreAgentAfterAutoJB();
+        if (disposed) return;
+        agentSeq++;
+        if (enabled) {
+            autoJbPending = true;
+            restorePending = false;
+            task.spawn(ensureKikiAgentSelected);
+            return;
+        }
+        autoJbPending = false;
+        const current = composerAgent();
+        if (isKikiAgent(current)) {
+            restoreTarget = autoJbPrevAgent || "build";
+            restorePending = true;
+            task.spawn(ensureAgentRestored);
+        } else {
+            restorePending = false;
+            restoreTarget = null;
+        }
+        autoJbPrevAgent = null;
     }
 
     async function loadPrompt() {
@@ -234,28 +337,28 @@ module.exports = plugin.defineWindow((ctx) => {
     function toggleAutoJB(checked) {
         const enabled = checked === true;
         if (prompt.status !== "ready") { task.spawn(loadPrompt); return; }
-        applyAutoJBAgent(enabled);
         patchPrompt({ enabled });
+        applyAutoJBAgent(enabled);
     }
 
     async function loadAppearance() {
         try {
             const body = await request("GET", "/_kiki/appearance", null);
             loaded.appearance = true;
+            const background = String(body.background || "");
+            const accent = String(body.accent || "");
+            if (bgEditor && !bgEditor.Focused()) bgEditor.SetText(background);
+            if (accentEditor && !accentEditor.Focused()) accentEditor.SetText(accent);
             updateAppearance({
                 status: "ready",
-                background: String(body.background || ""),
-                accent: String(body.accent || ""),
+                background,
+                accent,
                 scheme: body.scheme,
                 presets: Array.isArray(body.presets) ? body.presets : [],
                 path: String(body.path || ""),
                 busy: false,
                 error: null,
             });
-            if (!bgEditor) bgEditor = ctx.CreateEditor(appearance.background);
-            else if (!bgEditor.Focused()) bgEditor.SetText(appearance.background);
-            if (!accentEditor) accentEditor = ctx.CreateEditor(appearance.accent);
-            else if (!accentEditor.Focused()) accentEditor.SetText(appearance.accent);
         } catch (error) {
             if (disposed) return;
             updateAppearance({ status: loaded.appearance ? appearance.status : "error", busy: false, error: errorText(error) });
@@ -267,17 +370,19 @@ module.exports = plugin.defineWindow((ctx) => {
         updateAppearance({ busy: true });
         try {
             const body = await request("POST", "/_kiki/appearance", value);
+            const background = String(body.background || "");
+            const accent = String(body.accent || "");
+            if (bgEditor && !bgEditor.Focused()) bgEditor.SetText(background);
+            if (accentEditor && !accentEditor.Focused()) accentEditor.SetText(accent);
             updateAppearance({
                 busy: false,
-                background: String(body.background || ""),
-                accent: String(body.accent || ""),
+                background,
+                accent,
                 scheme: body.scheme,
                 presets: Array.isArray(body.presets) ? body.presets : appearance.presets,
                 path: String(body.path || appearance.path),
                 error: null,
             });
-            if (bgEditor && !bgEditor.Focused()) bgEditor.SetText(String(body.background || ""));
-            if (accentEditor && !accentEditor.Focused()) accentEditor.SetText(String(body.accent || ""));
         } catch (error) {
             if (disposed) return;
             updateAppearance({ busy: false, error: errorText(error) });
@@ -351,7 +456,7 @@ module.exports = plugin.defineWindow((ctx) => {
         if (jailbreaks.busy) return;
         updateJailbreaks({ busy: true });
         try {
-            await request("POST", "/_kiki/jailbreaks", {});
+            await request("POST", "/_kiki/jailbreaks", {}, 60);
             await loadJailbreaks();
             await loadPrompt();
             Toast.Show({ title: "Jailbreaks", description: "Sync complete", variant: "success" });
@@ -517,7 +622,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     async function loadMigrate() {
         try {
-            const body = await request("GET", "/_kiki/migrate", null);
+            const body = await request("GET", "/_kiki/migrate", null, 60);
             loaded.migrate = true;
             const cats = Array.isArray(body.categories) ? body.categories : [];
             const selectedCategories = new Set(cats.filter((c) => c.available).map((c) => c.id));
@@ -556,7 +661,7 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         updateMigrate({ busy: true });
         try {
-            const body = await request("POST", "/_kiki/migrate", { categories: selectedCats, items });
+            const body = await request("POST", "/_kiki/migrate", { categories: selectedCats, items }, 300);
             await loadMigrate();
             updateMigrate({ busy: false, error: null, result: body });
             Toast.Show({ title: "Migrate", description: `Copied ${body.copied} items (${fmtBytes(body.bytes)})`, variant: "success" });
@@ -659,7 +764,7 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         // preset select
         const presetOpts = (appearance.presets || []).map((p) => ({ value: p.id, label: p.name }));
-        rows.push(ui.settingsRow({ id: "kikicode-appearance-preset", title: "Color preset", description: "Saved for KikiCode; the desktop window applies it on next start." },
+        rows.push(ui.settingsRow({ id: "kikicode-appearance-preset", title: "Color preset", description: "Saved for KikiCode and applied live in the desktop window." },
             ui.select({ key: "kikicode-appearance-preset-select", w: 240, value: "", placeholder: "Choose preset…", options: presetOpts, disabled: appearance.status !== "ready" || appearance.busy,
                 onChange: (e) => {
                     if (!e.value) return;
@@ -667,8 +772,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     else patchAppearance({ preset: e.value });
                 } })));
         // background
-        const bgVal = bgEditor ? bgEditor.Text() : appearance.background;
-        rows.push(ui.settingsRow({ id: "kikicode-appearance-background", title: "Background", description: `Current: ${appearance.background || "(theme default)"} · desktop applies saved colors on next start` },
+        rows.push(ui.settingsRow({ id: "kikicode-appearance-background", title: "Background", description: `Current: ${appearance.background || "(theme default)"} · applied live` },
             ui.row({ gap: 8, align: "center" }, [
                 ui.field({ key: "kikicode-bg-field", w: 160, editor: bgEditor, placeholder: "#rrggbb" }),
                 ui.button({ key: "kikicode-bg-save", text: "Save", variant: "neutral", size: "small", disabled: appearance.busy,
@@ -679,8 +783,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     } }),
             ])));
         // accent
-        const accVal = accentEditor ? accentEditor.Text() : appearance.accent;
-        rows.push(ui.settingsRow({ id: "kikicode-appearance-accent", title: "Accent", description: `Current: ${appearance.accent || "(theme default)"}` },
+        rows.push(ui.settingsRow({ id: "kikicode-appearance-accent", title: "Accent", description: `Current: ${appearance.accent || "(theme default)"} · applied live` },
             ui.row({ gap: 8, align: "center" }, [
                 ui.field({ key: "kikicode-accent-field", w: 160, editor: accentEditor, placeholder: "#rrggbb" }),
                 ui.button({ key: "kikicode-accent-save", text: "Save", variant: "neutral", size: "small", disabled: appearance.busy,
@@ -737,7 +840,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ui.button({ key: "kikicode-agents-retry", text: "Retry", variant: "neutral", size: "small", onPress: () => { updateAgents({ status: "loading", error: null }); task.spawn(loadAgents); } })));
             return rows;
         }
-        rows.push(ui.settingsRow({ id: "kikicode-agent-new", title: "Agents & subagents", description: `${agentsState.agents.length} agents · custom agents are markdown files in ~/.config/kikicode/agents` },
+        rows.push(ui.settingsRow({ id: "kikicode-agent-new", title: "Agents & subagents", description: `${agentsState.agents.length} KikiCode agents · custom agents are markdown files in ~/.config/kikicode/agents; shared OpenCode agents load too` },
             ui.button({ key: "kikicode-agent-new-btn", text: "New agent", variant: "primary", size: "small", disabled: agentsState.busy, onPress: openNewAgent })));
 
         for (const a of agentsState.agents) {
@@ -912,7 +1015,7 @@ module.exports = plugin.defineWindow((ctx) => {
                         updateMigrate({ selectedItems: Object.assign({}, migrate.selectedItems) });
                     };
                     const itemRows = items.map((item) =>
-                        ui.row({ key: `mig-item-${cat.id}-${item.id}`, w: "full", h: 28, align: "center" }, [
+                        ui.row({ key: `mig-item-${cat.id}-${item.id}`, w: "full", align: "center" }, [
                             ui.checkbox({
                                 key: `mig-check-${cat.id}-${item.id}`,
                                 text: `${String(item.label || item.id)}${item.detail ? " — " + item.detail : ""}`,
@@ -1175,7 +1278,7 @@ module.exports = plugin.defineWindow((ctx) => {
     });
 
     // ---------- lifecycle ----------
-    if (Server.Connected != null) Server.Connected.Connect((up) => { if (up !== false) task.spawn(loadAll); });
+    if (Server.Connected != null) Server.Connected.Connect((up) => { if (up !== false) { if (loaded.prompt) autoJbInitialAgentDone = false; task.spawn(loadAll); } });
     if (I18n.Changed != null) I18n.Changed.Connect(() => fire());
     if (Theme != null && Theme.Changed != null) Theme.Changed.Connect(() => fire());
     ctx.Disposing.Connect(() => { disposed = true; });

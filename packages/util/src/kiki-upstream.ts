@@ -15,7 +15,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { Path } from "./global.js"
 
-export const FALLBACK_UPSTREAM_VERSION = "2.6.4"
+export const FALLBACK_UPSTREAM_VERSION = "2.6.6"
 export const UPSTREAM_VERSION_URL = "https://registry.npmjs.org/@opencode/cli/latest"
 
 const SEMVER = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/

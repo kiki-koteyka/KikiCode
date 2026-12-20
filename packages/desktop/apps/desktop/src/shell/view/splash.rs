@@ -15,7 +15,8 @@ use opencode_kernel::Slot;
 use rune::machine::Effects;
 use rune::time::Instant;
 use rune::{
-    Anim, Color, Cx, Direction, Easing, El, Path, Shape, Transition, Tx, canvas, el,
+    Anim, Color, Cx, Direction, Easing, El, LineCap, LineJoin, Path, Shape, StrokeStyle, Transition,
+    Tx, canvas, el,
 };
 
 use crate::palette::Pal;
@@ -444,9 +445,12 @@ fn wordmark_rect(s: &App, cx: &Cx<App>, safe: [f32; 4]) -> ([f32; 2], [f32; 4]) 
     (main, [panel_x + stage_x as f32, panel_y + stage_y as f32, stage_w as f32, stage_h as f32])
 }
 
-/// Builds the 8-path `234×42` KIKICODE wordmark trimmed to normalized `progress` (`0..=1`).
+/// Builds the 8-path `234×42` KIKICODE wordmark trimmed to normalized `progress` (`0..=1`),
+/// matching SVG `pathLength="1"` with a non-scaling `1.0` stroke (`Shape::view_box` preserves
+/// point stroke width).
 fn wordmark_shape(color: Color, progress: f32) -> Shape {
     let paths = wordmark_paths();
+    let style = StrokeStyle::new().with_cap(LineCap::Butt).with_join(LineJoin::Miter);
     let p = progress.clamp(0.0, 1.0);
     if p <= 0.0 {
         return Shape::new().view_box(WORDMARK_VIEW_W, WORDMARK_VIEW_H);
@@ -454,13 +458,13 @@ fn wordmark_shape(color: Color, progress: f32) -> Shape {
     if p >= 1.0 {
         let mut shape = Shape::with_capacity(15).view_box(WORDMARK_VIEW_W, WORDMARK_VIEW_H);
         for path in paths {
-            shape = shape.fill_path(path, color);
+            shape = shape.stroke_path_styled(path, 1.0, &style, color);
         }
         return shape;
     }
     let mut combined = Shape::with_capacity(15).view_box(WORDMARK_VIEW_W, WORDMARK_VIEW_H);
     for path in paths {
-        let letter = Shape::new().fill_path(path, color).drawn(p);
+        let letter = Shape::new().stroke_path_styled(path, 1.0, &style, color).drawn(p);
         combined.ops.extend(letter.ops);
     }
     combined

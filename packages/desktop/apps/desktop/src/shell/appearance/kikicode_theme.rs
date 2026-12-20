@@ -102,6 +102,156 @@ fn alpha_hex(hex: &str, alpha: f32) -> String {
     format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
 }
 
+#[derive(Clone, Copy)]
+struct Hsl {
+    h: f32,
+    s: f32,
+    l: f32,
+}
+
+fn rgb_to_hsl(rgb: [f32; 3]) -> Hsl {
+    let (r, g, b) = (rgb[0], rgb[1], rgb[2]);
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let l = (max + min) / 2.0;
+    if max == min {
+        return Hsl { h: 0.0, s: 0.0, l };
+    }
+    let d = max - min;
+    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    let h = if max == r {
+        ((g - b) / d + if g < b { 6.0 } else { 0.0 }) / 6.0
+    } else if max == g {
+        ((b - r) / d + 2.0) / 6.0
+    } else {
+        ((r - g) / d + 4.0) / 6.0
+    };
+    Hsl { h: h * 360.0, s, l }
+}
+
+fn hsl_channel(p: f32, q: f32, mut t: f32) -> f32 {
+    t = t.rem_euclid(1.0);
+    if t < 1.0 / 6.0 {
+        p + (q - p) * 6.0 * t
+    } else if t < 0.5 {
+        q
+    } else if t < 2.0 / 3.0 {
+        p + (q - p) * (2.0 / 3.0 - t) * 6.0
+    } else {
+        p
+    }
+}
+
+fn hsl_to_rgb(hsl: Hsl) -> [f32; 3] {
+    let h = hsl.h.rem_euclid(360.0) / 360.0;
+    let s = hsl.s.clamp(0.0, 1.0);
+    let l = hsl.l.clamp(0.0, 1.0);
+    if s == 0.0 {
+        return [l, l, l];
+    }
+    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let p = 2.0 * l - q;
+    [
+        hsl_channel(p, q, h + 1.0 / 3.0),
+        hsl_channel(p, q, h),
+        hsl_channel(p, q, h - 1.0 / 3.0),
+    ]
+}
+
+fn color_to_hex(hsl: Hsl) -> String {
+    let clamped = Hsl { h: hsl.h, s: hsl.s.clamp(0.0, 1.0), l: hsl.l.clamp(0.02, 0.985) };
+    hex6(hsl_to_rgb(clamped))
+}
+
+fn grey_ramp(background: &str) -> Vec<(String, String)> {
+    let Some([r, g, b]) = parse_hex(background) else { return Vec::new() };
+    let base = rgb_to_hsl([f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0]);
+    let dark = is_dark(background);
+    let sat = base.s.min(if dark { 0.55 } else { 0.45 });
+    let steps: [(u32, f32); 13] = if dark {
+        [
+            (50, 0.965),
+            (100, 0.9),
+            (200, 0.8),
+            (300, 0.68),
+            (400, 0.56),
+            (500, 0.44),
+            (600, 0.32),
+            (700, 0.22),
+            (800, 0.15),
+            (900, 0.11),
+            (1000, base.l),
+            (1100, (base.l - 0.035).max(0.025)),
+            (1200, (base.l - 0.06).max(0.015)),
+        ]
+    } else {
+        [
+            (50, 0.995),
+            (100, base.l),
+            (200, (base.l - 0.035).max(0.5)),
+            (300, (base.l - 0.07).max(0.45)),
+            (400, (base.l - 0.12).max(0.4)),
+            (500, (base.l - 0.22).max(0.34)),
+            (600, (base.l - 0.36).max(0.28)),
+            (700, (base.l - 0.48).max(0.22)),
+            (800, (base.l - 0.58).max(0.18)),
+            (900, (base.l - 0.66).max(0.14)),
+            (1000, (base.l - 0.74).max(0.11)),
+            (1100, (base.l - 0.8).max(0.085)),
+            (1200, (base.l - 0.86).max(0.06)),
+        ]
+    };
+    let anchor = if dark { 1000 } else { 100 };
+    let exact = normalize_hex(background).unwrap_or_default();
+    steps
+        .into_iter()
+        .map(|(step, target_l)| {
+            let distance = (target_l - base.l).abs();
+            let s = sat * (1.0 - distance * 0.9).max(0.25);
+            let hex = if step == anchor && !exact.is_empty() {
+                exact.clone()
+            } else {
+                color_to_hex(Hsl { h: base.h, s, l: target_l })
+            };
+            (format!("grey-{step}"), hex)
+        })
+        .collect()
+}
+
+const ACCENT_STEPS: [(u32, f32); 12] = [
+    (100, 0.37),
+    (200, 0.32),
+    (300, 0.25),
+    (400, 0.17),
+    (500, 0.09),
+    (600, 0.0),
+    (700, -0.08),
+    (800, -0.12),
+    (900, -0.17),
+    (1000, -0.22),
+    (1100, -0.27),
+    (1200, -0.42),
+];
+
+fn accent_ramp(accent: &str) -> Vec<(String, String)> {
+    let Some([r, g, b]) = parse_hex(accent) else { return Vec::new() };
+    let base = rgb_to_hsl([f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0]);
+    let exact = normalize_hex(accent).unwrap_or_default();
+    ACCENT_STEPS
+        .into_iter()
+        .map(|(step, offset)| {
+            let l = (base.l + offset).clamp(0.06, 0.985);
+            let s = if l > 0.85 { base.s * (1.0 - (l - 0.85) * 2.2).max(0.45) } else { base.s };
+            let hex = if step == 600 && !exact.is_empty() {
+                exact.clone()
+            } else {
+                color_to_hex(Hsl { h: base.h, s, l })
+            };
+            (format!("blue-{step}"), hex)
+        })
+        .collect()
+}
+
 fn linear_channel(value: f32) -> f32 {
     if value <= 0.04045 {
         value / 12.92
@@ -185,6 +335,9 @@ fn background_tokens(background: &str, dark: bool) -> Map<String, Value> {
     let overlay_scrim = if dark { alpha_hex(BLACK, 0.5) } else { alpha_hex(BLACK, 0.25) };
 
     let mut map = Map::new();
+    for (key, value) in grey_ramp(bg) {
+        put(&mut map, &key, value);
+    }
     put(&mut map, "background-bg-base", bg.to_owned());
     put(&mut map, "background-bg-deep", deep.clone());
     put(&mut map, "background-bg-layer-01", layer01.clone());
@@ -226,7 +379,7 @@ fn background_tokens(background: &str, dark: bool) -> Map<String, Value> {
     put(&mut map, "base", layer02.clone());
     put(&mut map, "text-strong", text_base.clone());
     put(&mut map, "text-base", text_muted.clone());
-    put(&mut map, "text-weak", text_faint);
+    put(&mut map, "text-weak", text_faint.clone());
     put(&mut map, "text-weaker", text_weaker);
     put(&mut map, "icon-base", icon_muted);
     put(&mut map, "icon-strong-base", icon_base);
@@ -235,7 +388,7 @@ fn background_tokens(background: &str, dark: bool) -> Map<String, Value> {
     put(&mut map, "border-weak-base", border_muted);
     put(&mut map, "border-strong-base", border_strong);
     put(&mut map, "input-text-base", text_base);
-    put(&mut map, "input-placeholder", text_muted);
+    put(&mut map, "input-placeholder", text_faint.clone());
     put(&mut map, "surface-raised-base", layer01);
     put(&mut map, "surface-raised-base-hover", layer02);
     put(&mut map, "surface-base-hover", overlay_hover);
@@ -265,6 +418,9 @@ fn accent_tokens(map: &mut Map<String, Value>, accent: &str, dark: bool) {
     let info_border = if dark { mix(base, BLACK, 0.36) } else { mix(base, WHITE, 0.62) };
     let build_solid = if dark { mix(base, WHITE, 0.3) } else { ensure_contrast(base, WHITE, 5.0, false) };
 
+    for (key, value) in accent_ramp(base) {
+        put(map, &key, value);
+    }
     put(map, "background-bg-accent", base.to_owned());
     put(map, "text-text-accent", text_accent.clone());
     put(map, "text-text-accent-hover", text_accent_hover.clone());
@@ -332,15 +488,18 @@ pub(crate) fn entry() -> Option<ThemeEntry> {
     if appearance.background.is_empty() && appearance.accent.is_empty() {
         return None;
     }
-    let background = if appearance.background.is_empty() {
-        // Accent-only keeps the default theme's surfaces; use a neutral seed for the maps we
-        // still emit so accent tokens overlay cleanly.
-        String::new()
-    } else {
-        appearance.background
-    };
-    let dark = if background.is_empty() { true } else { is_dark(&background) };
-    let mut tokens = if background.is_empty() { Map::new() } else { background_tokens(&background, dark) };
+    if appearance.background.is_empty() {
+        // Accent-only keeps the selected theme's surfaces; build both polarity variants so
+        // the accent tokens stay legible whichever scheme the app is in.
+        let mut light = Map::new();
+        let mut dark = Map::new();
+        accent_tokens(&mut light, &appearance.accent, false);
+        accent_tokens(&mut dark, &appearance.accent, true);
+        return Some((THEME_ID.to_owned(), THEME_NAME.to_owned(), [light, dark]));
+    }
+    let background = appearance.background;
+    let dark = is_dark(&background);
+    let mut tokens = background_tokens(&background, dark);
     if !appearance.accent.is_empty() {
         accent_tokens(&mut tokens, &appearance.accent, dark);
     }

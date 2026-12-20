@@ -107,7 +107,7 @@ fn mid(out: &mut Vec<Shape>, live: &Live, p: &Pal, rect: [f32; 4], now: f64) {
     let stage = Affine([kd, 0.0, 0.0, kd, f64::from(rect[0]), f64::from(rect[1])]);
     let d = &live.lodger.drawn;
     let dark = live.geo.get().dark;
-    // While the flat wordmark is at rest the page draws it (iew::wordmark); the egg only while it moves.
+    // While the flat wordmark is at rest the page draws it (view::wordmark); the egg only while it moves.
     if live.page.flat == super::Flat::Egg {
         let (kiki, code, weak) = super::view::letter_colors(p);
         let (weak_a, kiki, code, weak) = (f64::from(weak.a), enc(kiki), enc(code), enc(weak));

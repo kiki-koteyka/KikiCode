@@ -615,7 +615,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
     Spec.make("kiki", {
       description: "KikiCode prompt switch (Auto JB) and appearance controls",
       commands: [
-        Spec.make("status", { description: "Show KikiCode prompt, appearance and version status" }),
+        Spec.make("status", { description: "Show KikiCode prompt, spoof, jailbreaks and config status" }),
         Spec.make("on", { description: "Turn the KikiCode prompt switch on" }),
         Spec.make("off", { description: "Turn the KikiCode prompt switch off" }),
         Spec.make("global", {
@@ -635,7 +635,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           description: "Show or change KikiCode colors (background and accent)",
           params: {
             preset: Flag.String("preset").pipe(
-              Flag.withDescription("Preset id: default, violet, mint, ocean, rose, amber, midnight"),
+              Flag.withDescription("Preset id (run `kikicode kiki appearance` with no flags for the list)"),
               Flag.optional,
             ),
             background: Flag.String("background").pipe(

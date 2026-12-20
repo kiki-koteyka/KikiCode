@@ -110,12 +110,14 @@ mod native {
     fn appearance_changed() -> bool {
         let stamp = crate::appearance::kikicode_theme::stamp();
         let mut guard = APPEARANCE_STAMP.lock().unwrap_or_else(PoisonError::into_inner);
-        let first = guard.is_none();
-        let changed = match guard.as_ref() {
-            None => false,
-            Some(prev) => *prev != stamp,
-        };
-        if first || changed {
+        if guard.is_none() {
+            *guard = Some(stamp);
+            // A stored appearance already existed when the first window loaded: rescan once so
+            // a write that landed between warm-up and the first poll is never missed.
+            return stamp.is_some();
+        }
+        let changed = guard.as_ref().is_some_and(|prev| *prev != stamp);
+        if changed {
             *guard = Some(stamp);
         }
         changed

@@ -296,7 +296,8 @@ pub fn letter_colors(p: &Pal) -> (rune::Color, rune::Color, rune::Color) {
     let hex = |h: &str| rune::color::hex(h).unwrap_or(rune::Color::BLACK);
     match (p.theme, p.dark) {
         (0, true) => (hex("#7e7e7e"), hex("#7e7e7e"), hex("#343434")),
-        (0, false) => (hex("#8f8f8f"), hex("#8f8f8f"), hex("#dbdbdb")),
-        (_, _) => (p.standard.icon, p.standard.icon, p.v1_icon_weak),
+        (0, false) => (hex("#8f8f8f"), hex("#8f8f8f"), hex("#8f8f8f").alpha(0.3)),
+        (_, true) => (p.standard.icon, p.standard.icon, p.v1_icon_weak),
+        (_, false) => (p.standard.icon, p.standard.icon, p.standard.icon.alpha(0.3)),
     }
 }

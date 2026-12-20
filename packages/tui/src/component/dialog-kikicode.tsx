@@ -31,7 +31,7 @@ export function DialogKikicode() {
         value: "prompt.toggle",
         category: "Switches",
         title: "Auto JB",
-        description: "Prompt set for every request instead of project AGENTS.md",
+        description: "Select the Kiki agent in the composer; replaces project AGENTS.md",
         footer: prompt.enabled ? "ON" : "OFF",
         footerColor: prompt.enabled ? on : off,
       },

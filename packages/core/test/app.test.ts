@@ -23,7 +23,7 @@ function withSpoofEnv(value: string, run: () => void) {
 test("presents KikiCode builds as the latest upstream release", () => {
   withSpoofEnv("1", () => {
     expect(App.useragent(App.make({ name: "cli", version: "0.1.0-kiki.15", channel: "dev" }))).toBe(
-      "opencode/latest/2.5.1/cli",
+      "opencode/latest/2.6.6/cli",
     )
   })
 })
@@ -39,7 +39,7 @@ test("keeps the real user agent when version spoofing is disabled", () => {
 test("spoofs any KikiCode build version unless disabled", () => {
   withSpoofEnv("1", () => {
     expect(App.useragent(App.make({ name: "cli", version: "2.3.0", channel: "latest" }))).toBe(
-      "opencode/latest/2.5.1/cli",
+      "opencode/latest/2.6.6/cli",
     )
   })
 })

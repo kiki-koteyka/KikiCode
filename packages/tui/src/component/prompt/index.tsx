@@ -1844,6 +1844,43 @@ export function Prompt(props: PromptProps) {
       toast.error(error instanceof Error ? error.message : String(error))
     }
   }
+  const isKikiAgentId = (id: string | undefined) => typeof id === "string" && id.toLowerCase() === "kiki"
+  let autoJbPrevAgent: string | null = null
+  let autoJbLast: boolean | undefined
+  let autoJbNeedsAgent = false
+  createEffect(() => {
+    const enabled = kikiAuto()
+    const agents = local.agent.list()
+    const current = local.agent.current()
+    if (autoJbLast === undefined) {
+      autoJbLast = enabled
+      if (enabled) autoJbNeedsAgent = true
+    } else if (enabled !== autoJbLast) {
+      autoJbLast = enabled
+      if (enabled) {
+        autoJbNeedsAgent = true
+      } else {
+        autoJbNeedsAgent = false
+        if (isKikiAgentId(current?.id)) {
+          const target =
+            autoJbPrevAgent && agents.some((agent) => agent.id === autoJbPrevAgent)
+              ? autoJbPrevAgent
+              : agents.find((agent) => !isKikiAgentId(agent.id))?.id
+          if (target) local.agent.set(target)
+        }
+        autoJbPrevAgent = null
+      }
+    }
+    if (!autoJbNeedsAgent || !enabled) return
+    const kiki =
+      agents.find((agent) => agent.id.toLowerCase() === "kiki") ??
+      agents.find((agent) => (agent.name ?? "").toLowerCase() === "kiki")
+    if (!kiki) return
+    if (current && !isKikiAgentId(current.id) && autoJbPrevAgent === null) autoJbPrevAgent = current.id
+    const shouldSet = !isKikiAgentId(current?.id)
+    autoJbNeedsAgent = false
+    if (shouldSet) local.agent.set(kiki.id)
+  })
   onMount(() => {
     refreshKikiAuto()
     const file = KikiPrompt.filePath()

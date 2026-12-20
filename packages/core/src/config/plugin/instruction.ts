@@ -79,6 +79,10 @@ export const Plugin = define({
         const updates = yield* watcher.subscribe({ path: file, type: "file" })
         yield* updates.pipe(Stream.runForEach(publish), Effect.forkScoped({ startImmediately: true }))
       }
+      // KikiCode: toggling the prompt switch changes whether project AGENTS.md is discovered,
+      // so watch the switch file and refresh the instruction sources live.
+      const promptUpdates = yield* watcher.subscribe({ path: KikiPrompt.filePath(), type: "file" })
+      yield* promptUpdates.pipe(Stream.runForEach(publish), Effect.forkScoped({ startImmediately: true }))
 
       // Host-local global and configured files live on this server, never inside a remote workspace sandbox.
       const readHost = (filepath: string) =>

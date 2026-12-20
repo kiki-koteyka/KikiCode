@@ -1,4 +1,4 @@
-﻿import { KikiPrompt } from "@opencode/util/kiki-prompt"
+import { KikiPrompt } from "@opencode/util/kiki-prompt"
 import { Effect } from "effect"
 import { Commands } from "../../commands"
 import { Runtime } from "../../../framework/runtime"

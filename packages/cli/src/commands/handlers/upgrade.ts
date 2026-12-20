@@ -36,7 +36,7 @@ export default Runtime.handler(
         return
       }
 
-      log.info(`From ${OPENCODE_VERSION} тЖТ ${version}`)
+      log.info(`From ${OPENCODE_VERSION} → ${version}`)
       const progress = spinner()
       progress.start("Upgrading...")
       yield* updater.upgrade(method, target).pipe(

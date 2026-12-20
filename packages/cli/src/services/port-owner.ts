@@ -52,7 +52,7 @@ export const reserved = Effect.fnUntraced(function* (
 export function remedy(owner: string | undefined) {
   const holder = owner?.match(/^PID (\d+)(?: \((.+)\))?$/)
   const image = holder?.[2]
-  if (process.platform !== "win32" || (image !== undefined && !/^(opencode.*|bun)\.exe$/i.test(image)))
+  if (process.platform !== "win32" || (image !== undefined && !/^(kikicode.*|opencode.*|bun)\.exe$/i.test(image)))
     return "Configure another port with `kikicode service set port <port>` and start the service again."
   const configure = "configure another port with `kikicode service set port <port>`. Then start the service again."
   if (!holder)
