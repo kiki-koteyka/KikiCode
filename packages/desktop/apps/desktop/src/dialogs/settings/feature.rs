@@ -28,17 +28,21 @@ impl App {
         }
     }
 
-    /// Effective theme id painted this frame: active theme-picker live preview when open, else saved theme.
+    /// Effective theme id painted this frame: active theme-picker live preview when open, else
+    /// the saved theme, overridden by KikiCode appearance while background/accent is stored.
     pub fn effective_theme_id(&self) -> &str {
         if self.settings_open()
             && let Some(id) = self.kernel.slots.try_get(&SETTINGS_PAGES).and_then(|p| p.theme_picker.preview_id())
         {
             return id;
         }
-        self.settings.theme.as_str()
+        crate::appearance::kikicode_theme::override_theme_ref(&self.settings.theme)
     }
 
     pub fn dark(&self, cx: &rune::Cx<App>) -> bool {
+        if let Some(dark) = crate::appearance::kikicode_theme::appearance_dark() {
+            return dark;
+        }
         self.settings.is_dark(cx.system_contrast().map(|c| c.window), cx.system_dark())
     }
 

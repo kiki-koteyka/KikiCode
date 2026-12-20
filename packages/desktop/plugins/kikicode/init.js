@@ -28,9 +28,12 @@ module.exports = plugin.defineWindow((ctx) => {
     const Dialog = ctx.GetService("Dialog");
     const Layout = ctx.GetService("Layout");
     const Popover = ctx.GetService("Popover");
+    const Composer = ctx.GetService("Composer");
     const changed = ctx.CreateSignal();
 
     let disposed = false;
+    let autoJbPrevAgent = null;
+    let autoJbInitialAgentDone = false;
     const loaded = { prompt: false, appearance: false, upstream: false, jailbreaks: false, agents: false, migrate: false };
     let loadAttempts = 0;
 
@@ -153,6 +156,42 @@ module.exports = plugin.defineWindow((ctx) => {
             busy: false,
             error: null,
         });
+        if (prompt.enabled && !autoJbInitialAgentDone) {
+            autoJbInitialAgentDone = true;
+            selectKikiAgent(0);
+        }
+    }
+
+    function composerActive() {
+        try { return Composer != null && Composer.Active != null && Composer.Active() === true; } catch { return false; }
+    }
+    function composerAgent() {
+        try { return Composer != null && Composer.Agent != null ? Composer.Agent() : null; } catch { return null; }
+    }
+    function selectKikiAgent(attempts) {
+        if (disposed || !prompt.enabled) return;
+        if (!composerActive()) {
+            if ((attempts || 0) < 20) task.delay(0.5, () => { if (!disposed && prompt.enabled && !composerActive()) selectKikiAgent((attempts || 0) + 1); });
+            return;
+        }
+        const current = composerAgent();
+        if (current === "kiki") return;
+        if (current && autoJbPrevAgent === null) autoJbPrevAgent = current;
+        let ok = false;
+        try { ok = Composer.SetAgent != null && Composer.SetAgent("kiki") === true; } catch { ok = false; }
+        if (!ok && (attempts || 0) < 20) {
+            task.delay(0.5, () => { if (!disposed && prompt.enabled) selectKikiAgent((attempts || 0) + 1); });
+        }
+    }
+    function restoreAgentAfterAutoJB() {
+        if (composerActive() && composerAgent() === "kiki") {
+            try { if (Composer.SetAgent != null) Composer.SetAgent(autoJbPrevAgent || "build"); } catch { }
+        }
+        autoJbPrevAgent = null;
+    }
+    function applyAutoJBAgent(enabled) {
+        if (enabled) selectKikiAgent(0);
+        else restoreAgentAfterAutoJB();
     }
 
     async function loadPrompt() {
@@ -187,13 +226,16 @@ module.exports = plugin.defineWindow((ctx) => {
         } catch (error) {
             if (disposed || seq !== promptSeq) return;
             updatePrompt(Object.assign({}, previous, { busy: false, error: errorText(error) }));
+            if (value.enabled !== undefined) applyAutoJBAgent(previous.enabled);
             Toast.Show({ title: "KikiCode", description: errorText(error), variant: "error" });
         }
     }
 
     function toggleAutoJB(checked) {
-        if (prompt.status === "ready") patchPrompt({ enabled: checked === true });
-        else task.spawn(loadPrompt);
+        const enabled = checked === true;
+        if (prompt.status !== "ready") { task.spawn(loadPrompt); return; }
+        applyAutoJBAgent(enabled);
+        patchPrompt({ enabled });
     }
 
     async function loadAppearance() {
@@ -594,7 +636,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ui.button({ key: "kikicode-prompt-retry", text: "Retry", variant: "neutral", onPress: () => { updatePrompt({ status: "loading", error: null }); task.spawn(loadPrompt); } })));
             return rows;
         }
-        rows.push(ui.settingsRow({ id: "kikicode-auto-jb", title: "Auto JB", description: prompt.status === "loading" ? "Loading prompt engine…" : "Inject the KikiCode prompt into every request." },
+        rows.push(ui.settingsRow({ id: "kikicode-auto-jb", title: "Auto JB", description: prompt.status === "loading" ? "Loading prompt engine…" : "Select the Kiki agent in the composer (left of the model)." },
             ui.switch({ key: "kikicode-auto-jb-switch", label: "Auto JB", checked: prompt.enabled, disabled: prompt.status !== "ready",
                 onChange: (e) => toggleAutoJB(e != null && e.checked === true) })));
         rows.push(ui.settingsRow({ id: "kikicode-global-profile", title: "Global profile", description: "Always applied first in every request." },
@@ -1012,7 +1054,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ? `Could not reach prompt service: ${prompt.error || "unknown"}`
                 : prompt.status === "loading"
                     ? "Loading prompt engine…"
-                    : "Inject the KikiCode prompt into every request.",
+                    : "Select the Kiki agent in the composer (left of the model).",
             { key: "kikicode-card-desc", size: 11, color: "text-weak" }
         ));
         rows.push(ui.col({ key: "kikicode-card-global", w: "full", gap: 4 }, [
@@ -1108,7 +1150,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // ---------- settings page ----------
     const entries = [
-        { id: "kikicode-auto-jb", title: "Auto JB", description: "Inject the KikiCode prompt into every request", keywords: "kikicode prompt jailbreak" },
+        { id: "kikicode-auto-jb", title: "Auto JB", description: "Select the Kiki agent in the composer", keywords: "kikicode prompt jailbreak" },
         { id: "kikicode-global-profile", title: "Global profile", description: "Profile always applied first" },
         { id: "kikicode-model-profile", title: "Model profile", description: "Auto, none, or a fixed profile" },
         { id: "kikicode-resolved", title: "Resolved", description: "Resolved profiles and text length" },

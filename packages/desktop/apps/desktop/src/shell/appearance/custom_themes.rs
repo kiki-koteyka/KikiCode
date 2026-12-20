@@ -103,6 +103,24 @@ mod native {
     /// background scan is in flight.
     static SCANNING: AtomicBool = AtomicBool::new(false);
 
+    /// Last seen `~/.config/kikicode/kiki/appearance.json` stamp; a change triggers a rescan so
+    /// KikiCode appearance colors apply live without restarting the app.
+    static APPEARANCE_STAMP: Mutex<Option<Option<(u128, u64)>>> = Mutex::new(None);
+
+    fn appearance_changed() -> bool {
+        let stamp = crate::appearance::kikicode_theme::stamp();
+        let mut guard = APPEARANCE_STAMP.lock().unwrap_or_else(PoisonError::into_inner);
+        let first = guard.is_none();
+        let changed = match guard.as_ref() {
+            None => false,
+            Some(prev) => *prev != stamp,
+        };
+        if first || changed {
+            *guard = Some(stamp);
+        }
+        changed
+    }
+
     #[derive(Default, PartialEq, Eq)]
     pub(crate) enum ObservedDir {
         #[default]
@@ -579,6 +597,10 @@ mod native {
 
     pub(super) fn poll(app: &mut App, tx: &mut Tx) -> bool {
         let mut changed = false;
+        if appearance_changed() {
+            let project_dir = active_project_dir(app);
+            changed |= dispatch(Event::RescanRequested { project_dir }, EffectTarget::App(app, Some(tx)));
+        }
         let incoming = if SCANNING.load(Ordering::Acquire) {
             let state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
             match &*state {

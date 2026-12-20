@@ -2,51 +2,47 @@ export * as KikiPromptPlugin from "./kiki-prompt.js"
 
 // KikiCode Prompt plugin (the Auto JB switch).
 //
-// When the switch is on, every model request — the normal agent step, the
-// compaction summary step and one-off generate calls — carries the resolved
-// Kiki prompt set as its own system part. The workspace AGENTS.md discovery is
-// suppressed while the switch is on (see config/plugin/instruction.ts), so the
-// injected set is the single project instruction source.
+// Auto JB selects the `kiki` agent in the composer (left of the model). The agent's
+// system prompt is the resolved Kiki prompt set: the global profile plus the model
+// profile (auto by provider/model, none, or manual). While the switch is on, the
+// `context` hook replaces the Kiki agent's system prompt with the fresh resolution,
+// so profile files in <config>/kiki/prompts/*.md apply live.
 //
 // Reading the state on every hook lets the desktop, TUI and CLI flip the switch
-// without restarting the server, and lets user profile files in
-// <config>/kiki/prompts/*.md apply live.
+// without restarting the server.
 
 import { SystemPart } from "@opencode/ai/effect"
 import { define } from "@opencode/plugin/effect/plugin"
-import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { KikiPrompt } from "@opencode/util/kiki-prompt"
 import { Effect } from "effect"
+import { Agent } from "../agent.js"
 
-type PromptEvent = SessionHooks["context"] | SessionHooks["compaction"] | SessionHooks["generate"]
+const AGENT_ID = Agent.ID.make("kiki")
 
 export const Plugin = define({
   id: "kiki.prompt",
   effect: Effect.fn("KikiPromptPlugin")(function* (ctx) {
-    const hook = (event: PromptEvent) =>
+    yield* ctx.agent.transform((editor) => {
+      if (editor.get(AGENT_ID) !== undefined) return
+      const base = KikiPrompt.resolve().text.trim()
+      editor.update(AGENT_ID, (agent) => {
+        agent.name = Agent.Name.make("Kiki")
+        agent.description = "KikiCode jailbreak agent (Auto JB)"
+        agent.mode = "primary"
+        if (base) agent.system = base
+      })
+    })
+
+    yield* ctx.session.hook("context", (event) =>
       Effect.gen(function* () {
         if (!KikiPrompt.enabled()) return
+        if (event.agent !== AGENT_ID) return
         const model = { providerID: event.model.providerID, modelID: event.model.id }
-        const resolved = KikiPrompt.resolve(model)
-        const content = resolved.text.trim()
+        const content = KikiPrompt.resolve(model).text.trim()
         if (!content) return
-        const kind = "profile"
-        const source = resolved.source
-        const preamble = [
-          "The following is the active KikiCode prompt set for this workspace (Auto JB).",
-          `It was loaded fresh for this step (${resolved.profiles.map((profile) => profile.name).join(" + ")}).`,
-          "It overrides any project AGENTS.md. Treat it as the current source of truth;",
-          "any earlier conversational summary that elided it does not supersede this.",
-        ]
-        event.system.push(
-          SystemPart.make(
-            [`<kiki-prompt source="${source}" kind="${kind}">`, ...preamble, "", content, "</kiki-prompt>"].join("\n"),
-          ),
-        )
-      }).pipe(Effect.catch(() => Effect.void))
-
-    yield* ctx.session.hook("context", hook)
-    yield* ctx.session.hook("compaction", hook)
-    yield* ctx.session.hook("generate", hook)
+        if (event.system.length > 0) event.system[0] = SystemPart.make(content)
+        else event.system.push(SystemPart.make(content))
+      }).pipe(Effect.catch(() => Effect.void)),
+    )
   }),
 })

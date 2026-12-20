@@ -4,6 +4,9 @@
 //! desktop consistently. When no appearance is stored this module contributes nothing and the
 //! user's selected theme stays in charge.
 
+use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
+
 use serde_json::{Map, Value};
 
 use opencode_ui::themes::ThemeEntry;
@@ -16,10 +19,31 @@ const WHITE: &str = "#ffffff";
 const BLACK: &str = "#000000";
 const DARK_REFERENCE: &str = "#101010";
 
-#[derive(Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 struct Appearance {
     background: String,
     accent: String,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Stamp {
+    modified: u128,
+    len: u64,
+}
+
+/// Last read appearance.json and its file stamp, so per-frame theme lookups do not hit disk.
+static CACHE: Mutex<Option<(Option<Stamp>, Option<Appearance>)>> = Mutex::new(None);
+
+fn stamp_of(path: &std::path::Path) -> Option<Stamp> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_nanos();
+    Some(Stamp { modified, len: meta.len() })
+}
+
+/// Current appearance.json stamp; changes whenever the settings page rewrites the file.
+pub(crate) fn stamp() -> Option<(u128, u64)> {
+    let path = appearance_path()?;
+    stamp_of(&path).map(|stamp| (stamp.modified, stamp.len))
 }
 
 fn parse_hex(value: &str) -> Option<[u8; 3]> {
@@ -272,8 +296,7 @@ fn appearance_path() -> Option<std::path::PathBuf> {
     Some(config_dir()?.join("kikicode").join("kiki").join("appearance.json"))
 }
 
-fn read() -> Option<Appearance> {
-    let path = appearance_path()?;
+fn read_file(path: &std::path::Path) -> Option<Appearance> {
     let raw = std::fs::read_to_string(path).ok()?;
     let value: Value = serde_json::from_str(&raw).ok()?;
     let background = value
@@ -287,6 +310,20 @@ fn read() -> Option<Appearance> {
         .and_then(normalize_hex)
         .unwrap_or_default();
     Some(Appearance { background, accent })
+}
+
+fn read() -> Option<Appearance> {
+    let path = appearance_path()?;
+    let current = stamp_of(&path);
+    let mut guard = CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((stamp, appearance)) = guard.as_ref()
+        && *stamp == current
+    {
+        return appearance.clone();
+    }
+    let appearance = read_file(&path);
+    *guard = Some((current, appearance.clone()));
+    appearance
 }
 
 /// The synthesized custom theme entry when KikiCode appearance stores a background or accent.
@@ -315,10 +352,24 @@ pub(crate) fn entry() -> Option<ThemeEntry> {
 
 /// Makes the generated appearance theme active whenever KikiCode appearance is set, mirroring
 /// the web app's behavior where custom background/accent override the selected theme.
-pub(crate) fn override_theme_id(selected: &str) -> String {
+pub(crate) fn override_theme_ref<'a>(selected: &'a str) -> &'a str {
     if read().is_some_and(|a| !a.background.is_empty() || !a.accent.is_empty()) {
-        THEME_ID.to_owned()
+        THEME_ID
     } else {
-        selected.to_owned()
+        selected
+    }
+}
+
+pub(crate) fn override_theme_id(selected: &str) -> String {
+    override_theme_ref(selected).to_owned()
+}
+
+/// Whether KikiCode appearance's background is dark; `None` when no background is stored.
+pub(crate) fn appearance_dark() -> Option<bool> {
+    let appearance = read()?;
+    if appearance.background.is_empty() {
+        None
+    } else {
+        Some(is_dark(&appearance.background))
     }
 }
