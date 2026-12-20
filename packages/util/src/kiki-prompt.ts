@@ -350,6 +350,11 @@ function matchModel(list: readonly Profile[], model?: ModelRef): { profile: Prof
 export function makeStore(configDir: string) {
   const statePath = path.join(configDir, "prompt.json")
   const profilesDir = path.join(configDir, "prompts")
+  // Make sure the directory exists before any watcher subscribes to prompt.json,
+  // so a fresh profile still gets live instruction updates on the first toggle.
+  try {
+    fs.mkdirSync(configDir, { recursive: true })
+  } catch {}
 
   function read(): Stored {
     try {
